@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://smart-palm-platform.onrender.com/api/v1',
+  apiUrl: "http://localhost:5100/api/v1",
   dataSource: 'real' as 'real' | 'mock',
   demoAuth: false,
   features: {

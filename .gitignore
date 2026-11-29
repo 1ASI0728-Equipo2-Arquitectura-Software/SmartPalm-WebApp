@@ -51,8 +51,12 @@ AGENTS.md
 skills-lock.json
 /commands
 
+# Local environment files
+.env
+.env.*
+!.env.example
+
 # System / tooling artifacts
 /.atl
 /openspec
 /docs
-/scripts

@@ -1,10 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { forkJoin, of, throwError } from 'rxjs';
-import { finalize, map, switchMap, take, throwIfEmpty } from 'rxjs/operators';
+import { catchError, finalize, map, switchMap, take, throwIfEmpty } from 'rxjs/operators';
 import {
   AdminApiService,
+  AdminPaymentDto,
   AdminSubscriptionDto,
   AdminUserDto,
 } from '../../../infrastructure/admin-api.service';
@@ -15,7 +17,7 @@ import { TranslationService } from '../../../../i18n/translation.service';
 
 @Component({
   selector: 'app-admin-access',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, DecimalPipe],
   templateUrl: './admin-access.component.html',
 })
 export class AdminAccessComponent implements OnInit {
@@ -32,12 +34,25 @@ export class AdminAccessComponent implements OnInit {
   readonly users = signal<AdminUserDto[]>([]);
   readonly plans = signal<SubscriptionPlan[]>([]);
   readonly subscriptions = signal<AdminSubscriptionDto[]>([]);
+  readonly payments = signal<AdminPaymentDto[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly success = signal('');
   readonly cancelingUserId = signal<number | null>(null);
   readonly creatingSubscriptionUserId = signal<number | null>(null);
+  readonly showPlanForm = signal(false);
+  readonly editingPlanId = signal<string | null>(null);
+  readonly savingPlan = signal(false);
+  readonly deletingPlanId = signal<string | null>(null);
+
+  readonly planForm = this.fb.nonNullable.group({
+    name: ['', [Validators.required, Validators.minLength(2)]],
+    price: [0, [Validators.required, Validators.min(0)]],
+    billingCycle: ['Monthly', Validators.required],
+    maxHectares: [null as number | null],
+    maxSensors: [null as number | null],
+  });
 
   form = this.fb.nonNullable.group({
     /** string values keep <select> simple; coerce on submit */
@@ -112,6 +127,95 @@ export class AdminAccessComponent implements OnInit {
     return this.subscriptionUsers().find((user) => user.id === subscription.userId);
   }
 
+  userNameById(userId: number): string {
+    const user = this.subscriptionUsers().find((u) => u.id === userId);
+    return this.displayUserName(user, userId);
+  }
+
+  openCreatePlan(): void {
+    this.error.set('');
+    this.success.set('');
+    this.editingPlanId.set(null);
+    this.planForm.reset({
+      name: '',
+      price: 0,
+      billingCycle: 'Monthly',
+      maxHectares: null,
+      maxSensors: null,
+    });
+    this.showPlanForm.set(true);
+  }
+
+  openEditPlan(plan: SubscriptionPlan): void {
+    this.error.set('');
+    this.success.set('');
+    this.editingPlanId.set(plan.id);
+    this.planForm.reset({
+      name: plan.name || plan.id,
+      price: plan.priceMonthly ?? 0,
+      billingCycle: plan.billingCycle || 'Monthly',
+      maxHectares: plan.maxHectares ?? null,
+      maxSensors: (plan as { maxSensors?: number | null }).maxSensors ?? null,
+    });
+    this.showPlanForm.set(true);
+  }
+
+  savePlan(): void {
+    if (this.planForm.invalid) {
+      this.planForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.planForm.getRawValue();
+    const body = {
+      name: raw.name.trim(),
+      price: Number(raw.price),
+      billingCycle: raw.billingCycle,
+      maxHectares: raw.maxHectares ? Number(raw.maxHectares) : null,
+      maxSensors: raw.maxSensors ? Number(raw.maxSensors) : null,
+      maxPlantationHistory: null,
+    };
+    const editId = this.editingPlanId();
+    this.savingPlan.set(true);
+    this.error.set('');
+    this.success.set('');
+    const request$ = editId
+      ? this.api.updateAdminPlan(editId, body)
+      : this.api.createAdminPlan(body);
+    request$
+      .pipe(finalize(() => this.savingPlan.set(false)))
+      .subscribe({
+        next: () => {
+          this.showPlanForm.set(false);
+          this.editingPlanId.set(null);
+          this.success.set(this.t.translate('admin.access.planSaved'));
+          this.reload(false);
+        },
+        error: (e) =>
+          this.error.set(getApiErrorMessage(e, this.t.translate('admin.access.planError'))),
+      });
+  }
+
+  deletePlan(plan: SubscriptionPlan): void {
+    const msg = this.t
+      .translate('admin.access.deletePlanConfirm')
+      .replace('{{name}}', plan.name || plan.id);
+    if (typeof window !== 'undefined' && !window.confirm(msg)) return;
+    this.deletingPlanId.set(plan.id);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .deleteAdminPlan(plan.id)
+      .pipe(finalize(() => this.deletingPlanId.set(null)))
+      .subscribe({
+        next: () => {
+          this.success.set(this.t.translate('admin.access.planDeleted'));
+          this.reload(false);
+        },
+        error: (e) =>
+          this.error.set(getApiErrorMessage(e, this.t.translate('admin.access.planError'))),
+      });
+  }
+
   canSelectPendingSubscription(subscription: AdminSubscriptionDto): boolean {
     const userId = subscription.userId;
     return (
@@ -145,12 +249,13 @@ export class AdminAccessComponent implements OnInit {
     forkJoin({
       users: this.api.listUsers(),
       plans: this.plansApi.getPlans(),
+      payments: this.api.listAllPayments().pipe(catchError(() => of([] as AdminPaymentDto[]))),
     })
       .pipe(
-        switchMap(({ users, plans }) =>
+        switchMap(({ users, plans, payments }) =>
           this.api
             .listSubscriptionsForUsers(users)
-            .pipe(map((subscriptions) => ({ users, plans, subscriptions }))),
+            .pipe(map((subscriptions) => ({ users, plans, subscriptions, payments }))),
         ),
         throwIfEmpty(() => null),
         finalize(() => {
@@ -158,7 +263,7 @@ export class AdminAccessComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: ({ users, subscriptions, plans }) => {
+        next: ({ users, subscriptions, plans, payments }) => {
           if (sequence !== this.reloadSequence) return;
           const operable = users.filter((u) => {
             const r = (u.role || '').toLowerCase();
@@ -168,6 +273,7 @@ export class AdminAccessComponent implements OnInit {
           this.users.set(operable);
           this.subscriptions.set(subscriptions);
           this.plans.set(plans);
+          this.payments.set(payments);
           this.dataLoaded = true;
           for (const [userId, warning] of this.paymentWarnings) {
             const subscription = this.subscriptionForUser(userId);

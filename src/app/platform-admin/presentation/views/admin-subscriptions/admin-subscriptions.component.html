@@ -1,0 +1,125 @@
+<section class="flex flex-col gap-6">
+  <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('admin.common.back') }}</a>
+        <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+          {{ t.translate('admin.subscriptions.title') }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">
+          {{ t.translate('admin.subscriptions.subtitle') }}
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <a routerLink="/admin/access" class="rounded-xl px-4 py-2 text-xs font-semibold transition hover:opacity-90" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+          {{ t.translate('admin.nav.access') }}
+        </a>
+        <button type="button" (click)="reload()" [disabled]="loading()" class="rounded-xl border px-3.5 py-2 text-xs font-semibold disabled:opacity-60" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+          {{ t.translate('admin.users.reload') }}
+        </button>
+      </div>
+    </div>
+  </header>
+
+  @if (error()) {
+    <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">{{ error() }}</div>
+  }
+  @if (success()) {
+    <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-emerald-15); color: var(--color-brand-primary); border-color: var(--color-brand-secondary)">{{ success() }}</div>
+  }
+
+  <div class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+    <div class="flex flex-wrap items-center gap-3">
+      <input
+        type="search"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        [placeholder]="t.translate('admin.subscriptions.search')"
+        class="min-w-[16rem] flex-1 rounded-xl border px-3.5 py-2.5 text-sm"
+        style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"
+      />
+      <select
+        [ngModel]="statusFilter()"
+        (ngModelChange)="statusFilter.set($event)"
+        class="rounded-xl border px-3.5 py-2.5 text-sm"
+        style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+      >
+        <option value="all">{{ t.translate('admin.subscriptions.filterAll') }}</option>
+        <option value="active">{{ t.translate('admin.subscriptions.filterActive') }}</option>
+        <option value="pending">{{ t.translate('admin.subscriptions.filterPending') }}</option>
+        <option value="cancelled">{{ t.translate('admin.subscriptions.filterCancelled') }}</option>
+      </select>
+    </div>
+
+    @if (loading()) {
+      <p class="mt-5 text-sm" style="color: var(--color-text-muted)">…</p>
+    } @else if (filteredSubscriptions().length) {
+      <ul class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        @for (subscription of filteredSubscriptions(); track $index) {
+          <li class="flex flex-col justify-between gap-3 rounded-xl border px-4 py-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface)">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                  {{ displayUserName(subscription) }}
+                </p>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" [style]="statusBadgeStyle(subscription)">
+                  {{ subscription.status || '—' }}
+                </span>
+              </div>
+              @if (userFor(subscription); as user) {
+                <p class="mt-0.5 text-xs" style="color: var(--color-text-muted)">
+                  {{ user.email || user.username }}
+                </p>
+              }
+              <p class="mt-2 text-xs font-medium" style="color: var(--color-text-secondary)">
+                {{ t.translate('admin.access.plan') }}: <strong style="color: var(--color-text-primary)">{{ subscription.planType || subscription.planName || '—' }}</strong>
+              </p>
+              <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">
+                {{ t.translate('admin.access.subscriptionStart') }}: {{ subscription.startDate || '—' }} · {{ t.translate('admin.access.subscriptionEnd') }}: {{ subscription.endDate || '—' }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t" style="border-color: var(--color-border-subtle)">
+              @if (isPending(subscription) && subscription.userId) {
+                <a
+                  routerLink="/admin/access"
+                  [queryParams]="{ userId: subscription.userId }"
+                  class="rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+                >
+                  {{ t.translate('admin.subscriptions.goToBilling') }}
+                </a>
+              }
+              @if (isActive(subscription) && subscription.userId) {
+                <button
+                  type="button"
+                  (click)="cancelSubscription(subscription)"
+                  [disabled]="busyUserId() !== null"
+                  class="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  style="background: var(--color-danger-10); color: var(--color-danger)"
+                >
+                  {{ busyUserId() === subscription.userId ? t.translate('admin.access.canceling') : t.translate('admin.access.cancel') }}
+                </button>
+              }
+              @if (isCancelled(subscription) && subscription.userId) {
+                <button
+                  type="button"
+                  (click)="reactivateSubscription(subscription)"
+                  [disabled]="busyUserId() !== null"
+                  class="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)"
+                >
+                  {{ busyUserId() === subscription.userId ? t.translate('admin.access.reactivating') : t.translate('admin.access.reactivate') }}
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (!subscriptions().length) {
+      <p class="mt-5 text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.subscriptions.empty') }}</p>
+    } @else {
+      <p class="mt-5 text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.subscriptions.noMatches') }}</p>
+    }
+  </div>
+</section>

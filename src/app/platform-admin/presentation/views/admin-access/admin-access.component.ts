@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { forkJoin, of, throwError } from 'rxjs';
 import { catchError, finalize, map, switchMap, take, throwIfEmpty } from 'rxjs/operators';
@@ -24,11 +24,13 @@ export class AdminAccessComponent implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly plansApi = inject(SubscriptionService);
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly paymentWarnings = new Map<number, { message: string; planType: string }>();
   private readonly subscriptionUsers = signal<AdminUserDto[]>([]);
   private reloadSequence = 0;
   private dataLoaded = false;
   private formInitialized = false;
+  private requestedUserId: number | null = null;
   readonly t = inject(TranslationService);
 
   readonly users = signal<AdminUserDto[]>([]);
@@ -62,6 +64,11 @@ export class AdminAccessComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const rawUserId = this.route?.snapshot?.queryParamMap?.get('userId');
+    const parsed = rawUserId ? Number(rawUserId) : NaN;
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      this.requestedUserId = parsed;
+    }
     this.reload();
   }
 
@@ -298,6 +305,16 @@ export class AdminAccessComponent implements OnInit {
                   .translate('admin.access.paymentSubmitted')
                   .replace('{{name}}', this.displayUserName(user, paymentUserId)),
               );
+            }
+          }
+          const requested = this.requestedUserId;
+          if (requested && operable.some((u) => u.id === requested)) {
+            this.requestedUserId = null;
+            const pendingSub = this.subscriptionForUser(requested);
+            if (pendingSub && this.canSelectPendingSubscription(pendingSub)) {
+              this.selectPendingSubscription(pendingSub);
+            } else {
+              this.form.patchValue({ userId: String(requested) });
             }
           }
           const current = Number(this.form.controls.userId.value);

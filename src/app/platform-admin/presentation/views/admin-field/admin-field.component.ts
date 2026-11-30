@@ -11,6 +11,7 @@ import {
   AdminPlantationDto,
   AdminSensorReadingDto,
   AdminSubscriptionDto,
+  AdminThresholdDto,
   AdminUserDto,
 } from '../../../infrastructure/admin-api.service';
 import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
@@ -64,6 +65,16 @@ export class AdminFieldComponent implements OnInit {
   readonly readings = signal<AdminSensorReadingDto[]>([]);
   readonly readingsLoading = signal(false);
   readonly readingsError = signal('');
+  readonly thresholds = signal<AdminThresholdDto[]>([]);
+  readonly thresholdsLoading = signal(false);
+  readonly thresholdsError = signal('');
+  readonly editingThresholdType = signal<string | null>(null);
+  readonly savingThreshold = signal(false);
+  readonly thresholdForm = this.fb.nonNullable.group({
+    min: [0, [Validators.required]],
+    max: [100, [Validators.required]],
+    description: [''],
+  });
   private readonly readingRequests = new Subject<string>();
 
   readonly activeGrowers = computed(() => {
@@ -377,7 +388,9 @@ export class AdminFieldComponent implements OnInit {
     this.readings.set([]);
     this.readingsError.set('');
     this.readingsLoading.set(false);
+    this.editingThresholdType.set(null);
     this.readingRequests.next(device.deviceMac);
+    this.loadThresholds(device.deviceMac);
   }
 
   closeReadings(): void {
@@ -385,7 +398,81 @@ export class AdminFieldComponent implements OnInit {
     this.readings.set([]);
     this.readingsError.set('');
     this.readingsLoading.set(false);
+    this.thresholds.set([]);
+    this.thresholdsError.set('');
+    this.thresholdsLoading.set(false);
+    this.editingThresholdType.set(null);
     this.readingRequests.next('');
+  }
+
+  private loadThresholds(deviceMac: string): void {
+    if (typeof this.api.getAdminDeviceThresholds !== 'function') {
+      this.thresholds.set([]);
+      return;
+    }
+    this.thresholdsLoading.set(true);
+    this.thresholdsError.set('');
+    this.api
+      .getAdminDeviceThresholds(deviceMac)
+      .pipe(
+        catchError((err) => {
+          this.thresholdsError.set(
+            getApiErrorMessage(err, this.t.translate('admin.field.thresholdError')),
+          );
+          return of([] as AdminThresholdDto[]);
+        }),
+        finalize(() => this.thresholdsLoading.set(false)),
+      )
+      .subscribe((rows) => {
+        if (this.selectedDevice()?.deviceMac === deviceMac) {
+          this.thresholds.set(rows);
+        }
+      });
+  }
+
+  startEditThreshold(item: AdminThresholdDto): void {
+    this.error.set('');
+    this.success.set('');
+    this.thresholdsError.set('');
+    this.editingThresholdType.set(item.type);
+    this.thresholdForm.reset({
+      min: item.min,
+      max: item.max,
+      description: item.description || '',
+    });
+  }
+
+  saveThreshold(device: AdminFieldDevice): void {
+    const type = this.editingThresholdType();
+    if (!type || this.thresholdForm.invalid || this.savingThreshold()) {
+      this.thresholdForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.thresholdForm.getRawValue();
+    this.savingThreshold.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.thresholdsError.set('');
+    this.api
+      .updateAdminDeviceThreshold(device.deviceMac, {
+        type,
+        min: Number(raw.min),
+        max: Number(raw.max),
+        description: raw.description.trim(),
+      })
+      .pipe(finalize(() => this.savingThreshold.set(false)))
+      .subscribe({
+        next: () => {
+          this.editingThresholdType.set(null);
+          this.success.set(this.t.translate('admin.field.thresholdSaved'));
+          this.loadThresholds(device.deviceMac);
+        },
+        error: (err) => {
+          this.thresholdsError.set(
+            getApiErrorMessage(err, this.t.translate('admin.field.thresholdError')),
+          );
+        },
+      });
   }
 
   userName(userId: number): string {

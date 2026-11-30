@@ -245,5 +245,52 @@
         </div>
       }
     </section>
+
+    <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ tr('admin.field.thresholdsTitle') }}</h2>
+          <p class="mt-1 font-mono text-sm" style="color: var(--color-text-primary)">{{ device.deviceMac }}</p>
+        </div>
+      </div>
+      @if (thresholdsError()) { <p class="mt-3 text-sm" style="color: var(--color-danger)">{{ thresholdsError() }}</p> }
+      @if (thresholdsLoading()) { <p class="mt-3 text-sm" style="color: var(--color-text-muted)">…</p> }
+      @if (!thresholdsLoading() && !thresholds().length && !thresholdsError()) { <p class="mt-3 text-sm" style="color: var(--color-text-muted)">{{ tr('admin.field.thresholdsEmpty') }}</p> }
+      @if (thresholds().length) {
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          @for (item of thresholds(); track item.type) {
+            <div class="rounded-xl border p-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="text-sm font-semibold" style="color: var(--color-text-primary)">{{ item.type }}</p>
+                  <p class="mt-1 text-xs font-medium" style="color: var(--color-text-secondary)">
+                    {{ tr('admin.field.thresholdMin') }}: <strong>{{ item.min }}</strong> · {{ tr('admin.field.thresholdMax') }}: <strong>{{ item.max }}</strong>
+                  </p>
+                  @if (item.description) {
+                    <p class="mt-1 text-xs" style="color: var(--color-text-muted)">{{ item.description }}</p>
+                  }
+                </div>
+                <button type="button" (click)="startEditThreshold(item)" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-bg-surface); color: var(--color-brand-primary)">
+                  {{ tr('admin.field.editDevice') }}
+                </button>
+              </div>
+              @if (editingThresholdType() === item.type) {
+                <form [formGroup]="thresholdForm" (ngSubmit)="saveThreshold(device)" class="mt-3 rounded-lg border bg-white p-3" style="border-color: var(--color-border-subtle)">
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="text-xs" style="color: var(--color-text-secondary)">{{ tr('admin.field.thresholdMin') }}<input type="number" step="0.1" formControlName="min" class="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" /></label>
+                    <label class="text-xs" style="color: var(--color-text-secondary)">{{ tr('admin.field.thresholdMax') }}<input type="number" step="0.1" formControlName="max" class="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" /></label>
+                  </div>
+                  <label class="mt-2 block text-xs" style="color: var(--color-text-secondary)">{{ tr('admin.field.thresholdDesc') }}<input formControlName="description" class="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" /></label>
+                  <div class="mt-2.5 flex gap-2">
+                    <button type="submit" [disabled]="savingThreshold() || thresholdForm.invalid" class="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ tr('admin.field.thresholdSave') }}</button>
+                    <button type="button" (click)="editingThresholdType.set(null)" [disabled]="savingThreshold()" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">{{ tr('admin.users.cancelEdit') }}</button>
+                  </div>
+                </form>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
   }
 </section>

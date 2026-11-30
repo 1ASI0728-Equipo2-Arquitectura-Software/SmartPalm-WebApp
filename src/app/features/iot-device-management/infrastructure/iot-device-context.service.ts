@@ -1,27 +1,55 @@
-import { Injectable, inject } from '@angular/core';
-import { Observable, map, of, switchMap, tap, throwError } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, catchError, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { DeviceContext } from '../../../shared/domain/platform-contracts';
-import { EdgeGatewayService } from './edge-gateway-api.service';
+import { AuthService } from '../../../shared/infrastructure/auth.service';
+import { EdgeGatewayService, GatewayDevice } from './edge-gateway-api.service';
 
 export interface IotDeviceContext extends DeviceContext {
   gatewayMac: string;
   deviceMac: string;
+  gatewayConnected?: boolean;
   /** True because this context is always resolved from the live API. */
   resolvedFromApi: true;
 }
 
 /**
- * Resolves the active gateway/device and its ownership context from the API.
- * A real session never falls back to seeded MACs or identifiers.
+ * Resolves all accessible gateways/devices and their ownership context from the API.
+ * Prioritizes connected and provisioned active devices over unprovisioned ones,
+ * and allows switching between multiple devices/plantations.
  */
 @Injectable({ providedIn: 'root' })
 export class IotDeviceContextService {
   private readonly edge = inject(EdgeGatewayService);
+  private readonly auth = inject(AuthService);
   private cache: IotDeviceContext | null = null;
+  private cachedUserId: string | null = null;
+
+  readonly availableContexts = signal<IotDeviceContext[]>([]);
+
+  private syncUserScope(): void {
+    const currentId = this.auth.currentUser?.id ? String(this.auth.currentUser.id) : null;
+    if (currentId !== this.cachedUserId) {
+      this.cache = null;
+      this.availableContexts.set([]);
+      this.cachedUserId = currentId;
+    }
+  }
+
+  private pickBestContext(contexts: IotDeviceContext[]): IotDeviceContext | null {
+    if (!contexts.length) return null;
+    return (
+      contexts.find((c) => c.gatewayConnected && c.isActive && c.isProvisioned) ??
+      contexts.find((c) => c.isActive && c.isProvisioned) ??
+      contexts.find((c) => c.isActive) ??
+      contexts[0]
+    );
+  }
 
   /** Cached resolve (refresh=false) or force re-fetch (refresh=true). */
   resolve(options?: { refresh?: boolean }): Observable<IotDeviceContext> {
+    this.syncUserScope();
+
     if (this.cache && !options?.refresh) {
       return of(this.cache);
     }
@@ -30,37 +58,51 @@ export class IotDeviceContextService {
       return throwError(() => new Error('Live IoT monitoring is disabled.'));
     }
 
+    const previousSelectedMac = this.cache?.deviceMac ?? null;
+
     return this.edge.listGateways().pipe(
       switchMap((gateways) => {
         if (!gateways.length) {
+          this.availableContexts.set([]);
           return throwError(() => new Error('No registered edge gateways were found.'));
         }
 
-        const gateway = gateways[0];
-        const gatewayMac = gateway.mac;
-
-        return this.edge.getDevices(gatewayMac).pipe(
-          map((result) => {
-            const devices = result?.devices ?? [];
-            // The API gateway applies account ownership from the authenticated JWT.
-            // Do not re-scope by a client-side user id or expose another account's data.
-            const device = devices.find((d) => d.isActive !== false) ?? devices[0];
-            if (!device) {
-              throw new Error(`Gateway ${gatewayMac} has no registered IoT devices for this account.`);
+        return forkJoin(
+          gateways.map((gateway) =>
+            this.edge.getDevices(gateway.mac).pipe(
+              catchError(() => of({ gatewayMac: gateway.mac, devices: [] as GatewayDevice[] })),
+              map((result) =>
+                (result?.devices ?? []).map(
+                  (device) =>
+                    ({
+                      gatewayMac: gateway.mac,
+                      gatewayConnected: gateway.isConnected,
+                      deviceMac: device.deviceMac,
+                      iotMac: device.deviceMac,
+                      ownerUserId: device.ownerUserId ?? 0,
+                      plantationId: device.plantationId ?? 0,
+                      sectorId: device.sectorId ?? 0,
+                      isProvisioned: device.isProvisioned ?? false,
+                      isActive: device.isActive ?? true,
+                      provisionedAt: device.provisionedAt,
+                      revokedAt: device.revokedAt,
+                      resolvedFromApi: true,
+                    }) satisfies IotDeviceContext,
+                ),
+              ),
+            ),
+          ),
+        ).pipe(
+          map((groups) => {
+            const all = groups.flat();
+            this.availableContexts.set(all);
+            if (!all.length) {
+              throw new Error('No registered IoT devices were found for this account.');
             }
-            return {
-              gatewayMac,
-              deviceMac: device.deviceMac,
-              iotMac: device.deviceMac,
-              ownerUserId: device.ownerUserId ?? 0,
-              plantationId: device.plantationId ?? 0,
-              sectorId: device.sectorId ?? 0,
-              isProvisioned: device.isProvisioned ?? false,
-              isActive: device.isActive ?? true,
-              provisionedAt: device.provisionedAt,
-              revokedAt: device.revokedAt,
-              resolvedFromApi: true,
-            } satisfies IotDeviceContext;
+            const preserved = previousSelectedMac
+              ? all.find((c) => c.deviceMac === previousSelectedMac && c.isActive)
+              : undefined;
+            return preserved ?? this.pickBestContext(all)!;
           }),
         );
       }),
@@ -75,7 +117,17 @@ export class IotDeviceContextService {
     );
   }
 
+  selectContext(deviceMac: string): IotDeviceContext | null {
+    this.syncUserScope();
+    const match = this.availableContexts().find((c) => c.deviceMac === deviceMac);
+    if (!match) return null;
+    this.cache = match;
+    return match;
+  }
+
   clearCache(): void {
     this.cache = null;
+    this.cachedUserId = null;
+    this.availableContexts.set([]);
   }
 }

@@ -20,6 +20,20 @@
           </p>
         </div>
         <div class="flex w-full min-w-0 flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          @if (store.availableContexts().length > 1) {
+            <select
+              [value]="store.activeDeviceMac()"
+              (change)="store.selectDevice($any($event.target).value)"
+              class="w-full rounded-xl border px-3 py-2.5 text-sm sm:w-auto"
+              style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+            >
+              @for (ctx of store.availableContexts(); track ctx.deviceMac) {
+                <option [value]="ctx.deviceMac">
+                  #{{ ctx.plantationId }} · Sector #{{ ctx.sectorId }} · {{ ctx.deviceMac }}
+                </option>
+              }
+            </select>
+          }
           <button type="button" (click)="refresh()" class="w-full rounded-xl border px-4 py-2.5 text-sm font-semibold sm:w-auto" style="border-color: var(--color-border-subtle); color: var(--color-text-secondary)">
             {{ refreshLabel }}
           </button>

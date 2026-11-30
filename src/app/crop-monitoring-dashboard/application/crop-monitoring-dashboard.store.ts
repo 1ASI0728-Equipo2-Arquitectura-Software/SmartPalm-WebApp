@@ -36,6 +36,8 @@ export class CropMonitoringDashboardStore {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly sectorId = signal(0);
+  readonly activeDeviceMac = signal('');
+  readonly availableContexts = this.iotContext.availableContexts;
 
   readonly recommendations = signal<Recommendation[]>([]);
   readonly pendingRecommendations = signal<Recommendation[]>([]);
@@ -231,6 +233,7 @@ export class CropMonitoringDashboardStore {
       .pipe(
         switchMap((ctx) => {
           const deviceMac = ctx.deviceMac;
+          this.activeDeviceMac.set(deviceMac);
           this.sectorId.set(ctx.sectorId);
           const sectorId = ctx.sectorId;
           return forkJoin({
@@ -291,6 +294,13 @@ export class CropMonitoringDashboardStore {
         error: (err: unknown) =>
           this.error.set(getApiErrorMessage(err, this.t.translate('dashboard.error.load'))),
       });
+  }
+
+  selectDevice(deviceMac: string): void {
+    if (!deviceMac || deviceMac === this.activeDeviceMac()) return;
+    if (this.iotContext.selectContext(deviceMac)) {
+      this.loadAll();
+    }
   }
 
   refreshGateways(): void {

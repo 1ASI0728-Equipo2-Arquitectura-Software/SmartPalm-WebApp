@@ -39,6 +39,7 @@ export class MonitoringHubComponent implements OnInit {
   readonly gatewayMac = signal('');
   readonly sectorId = signal(0);
   readonly deviceContext = signal<GatewayDevice | null>(null);
+  readonly availableContexts = this.iotContext.availableContexts;
   readonly sensorTypes = SENSOR_TYPES;
 
   readonly loading = signal(true);
@@ -223,6 +224,13 @@ export class MonitoringHubComponent implements OnInit {
       .subscribe((gateways) => {
         if (gateways) this.gateways.set(gateways);
       });
+  }
+
+  selectDevice(deviceMac: string): void {
+    if (!deviceMac || deviceMac === this.deviceMac()) return;
+    if (this.iotContext.selectContext(deviceMac)) {
+      this.reload();
+    }
   }
 
   reload(): void {

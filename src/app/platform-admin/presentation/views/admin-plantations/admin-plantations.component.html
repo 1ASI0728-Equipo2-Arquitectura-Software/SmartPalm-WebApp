@@ -1,0 +1,316 @@
+<section class="flex flex-col gap-6">
+  <!-- DETAIL VIEW -->
+  @if (selectedPlantationId(); as currentId) {
+    <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <button type="button" (click)="closeDetail()" class="text-xs font-semibold" style="color: var(--color-brand-primary)">
+            ← {{ t.translate('admin.plantations.backList') }}
+          </button>
+          <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+            {{ detail()?.name || ('#' + currentId) }}
+          </h1>
+          @if (detail(); as p) {
+            <p class="mt-1 text-sm" style="color: var(--color-text-secondary)">
+              {{ t.translate('admin.field.owner') }}: <strong>{{ growerName(p.palmGrowerId ?? p.ownerId) }}</strong> · {{ p.hectares ?? 0 }} ha · {{ p.address || '—' }}
+            </p>
+            @if (p.coordinates) {
+              <p class="mt-0.5 text-xs" style="color: var(--color-text-muted)">{{ t.translate('admin.users.coordinates') }}: {{ p.coordinates }}</p>
+            }
+          }
+        </div>
+        @if (detail(); as p) {
+          <div class="flex flex-wrap gap-2">
+            <button type="button" (click)="openEditModal(p)" class="rounded-xl px-4 py-2 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+              {{ t.translate('admin.operations.edit') }}
+            </button>
+            <button type="button" (click)="deletePlantation(p)" [disabled]="saving()" class="rounded-xl px-4 py-2 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">
+              {{ t.translate('admin.operations.delete') }}
+            </button>
+          </div>
+        }
+      </div>
+    </header>
+
+    @if (error()) {
+      <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">{{ error() }}</div>
+    }
+    @if (success()) {
+      <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-emerald-15); color: var(--color-brand-primary); border-color: var(--color-brand-secondary)">{{ success() }}</div>
+    }
+
+    @if (detailLoading()) {
+      <p class="text-sm" style="color: var(--color-text-muted)">…</p>
+    } @else {
+      <div class="grid gap-5 lg:grid-cols-2">
+        <!-- Assigned Agronomists -->
+        <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+          <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.plantations.assignedAgronomists') }} ({{ affiliations().length }})
+          </h2>
+
+          <div class="mt-4 flex flex-wrap gap-2">
+            <select
+              [ngModel]="assignAgronomistId()"
+              (ngModelChange)="assignAgronomistId.set(+$event)"
+              class="min-w-[12rem] flex-1 rounded-xl border px-3 py-2 text-sm"
+              style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+            >
+              <option [value]="0">{{ t.translate('admin.users.selectAgronomist') }}</option>
+              @for (a of availableAgronomistsToAssign(); track a.id) {
+                <option [value]="a.id">{{ a.fullName || a.username }} ({{ a.email }})</option>
+              }
+            </select>
+            <button
+              type="button"
+              (click)="assignAgronomist()"
+              [disabled]="saving() || !assignAgronomistId()"
+              class="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
+              style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+            >
+              {{ t.translate('admin.users.assignAgronomist') }}
+            </button>
+          </div>
+
+          @if (affiliations().length) {
+            <div class="mt-4 flex flex-col gap-2.5">
+              @for (aff of affiliations(); track aff.agronomistId) {
+                <article class="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                  <div>
+                    <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                      {{ agronomistInfo(aff.agronomistId)?.fullName || agronomistInfo(aff.agronomistId)?.username || ('#' + aff.agronomistId) }}
+                    </p>
+                    @if (agronomistInfo(aff.agronomistId); as agro) {
+                      <p class="text-xs" style="color: var(--color-text-muted)">{{ agro.email }} · {{ agro.username }}</p>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    (click)="detachAgronomist(aff.agronomistId)"
+                    [disabled]="saving()"
+                    class="rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                    style="background: var(--color-danger-10); color: var(--color-danger)"
+                  >
+                    {{ t.translate('admin.plantations.detachAgronomist') }}
+                  </button>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="mt-4 text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.plantations.noAgronomists') }}</p>
+          }
+        </section>
+
+        <!-- Monitoring Sectors -->
+        <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+          <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+            {{ t.translate('agronomist.plantations.sectors') }} ({{ detail()?.sectors?.length ?? 0 }})
+          </h2>
+
+          <div class="mt-4 flex flex-wrap gap-2">
+            <input
+              [ngModel]="newSectorName()"
+              (ngModelChange)="newSectorName.set($event)"
+              [placeholder]="t.translate('admin.field.sectorName')"
+              class="min-w-[12rem] flex-1 rounded-xl border px-3 py-2 text-sm"
+              style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"
+            />
+            <button
+              type="button"
+              (click)="addSector()"
+              [disabled]="saving() || !newSectorName().trim()"
+              class="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
+              style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+            >
+              + {{ t.translate('admin.plantations.addSector') }}
+            </button>
+          </div>
+
+          @if (detail()?.sectors?.length) {
+            <div class="mt-4 flex flex-col gap-2.5">
+              @for (s of detail()?.sectors; track s.id) {
+                <article class="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                  <div>
+                    <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                      {{ s.name || s.sectorName || ('#' + s.id) }}
+                    </p>
+                    <p class="text-xs" style="color: var(--color-text-muted)">
+                      #{{ s.id }} @if (s.iotDeviceMacAddress) { · IoT {{ s.iotDeviceMacAddress }} }
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    (click)="removeSector(s.id)"
+                    [disabled]="saving()"
+                    class="rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                    style="background: var(--color-danger-10); color: var(--color-danger)"
+                  >
+                    {{ t.translate('admin.operations.delete') }}
+                  </button>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="mt-4 text-sm" style="color: var(--color-text-muted)">{{ t.translate('agronomist.plantations.noSectors') }}</p>
+          }
+        </section>
+      </div>
+    }
+  } @else {
+    <!-- FULL-WIDTH LIST VIEW -->
+    <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('admin.common.back') }}</a>
+          <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+            {{ t.translate('admin.plantations.title') }}
+          </h1>
+          <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">
+            {{ t.translate('admin.plantations.subtitle') }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="openCreateModal()"
+            class="rounded-xl px-4 py-2.5 text-xs font-semibold transition hover:opacity-90"
+            style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+          >
+            + {{ t.translate('admin.plantations.create') }}
+          </button>
+          <button
+            type="button"
+            (click)="reload()"
+            [disabled]="loading()"
+            class="rounded-xl border px-3.5 py-2.5 text-xs font-semibold disabled:opacity-60"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-brand-primary)"
+          >
+            {{ t.translate('admin.users.reload') }}
+          </button>
+        </div>
+      </div>
+    </header>
+
+    @if (error()) {
+      <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">{{ error() }}</div>
+    }
+    @if (success()) {
+      <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-emerald-15); color: var(--color-brand-primary); border-color: var(--color-brand-secondary)">{{ success() }}</div>
+    }
+
+    <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          [placeholder]="t.translate('admin.plantations.search')"
+          class="min-w-[16rem] flex-1 rounded-xl border px-3.5 py-2.5 text-sm"
+          style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"
+        />
+        <select
+          [ngModel]="selectedGrowerId()"
+          (ngModelChange)="selectedGrowerId.set(+$event)"
+          class="rounded-xl border px-3.5 py-2.5 text-sm"
+          style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+        >
+          <option [value]="0">{{ t.translate('admin.field.allGrowers') }}</option>
+          @for (g of growers(); track g.id) {
+            <option [value]="g.id">{{ g.fullName || g.username }}</option>
+          }
+        </select>
+      </div>
+
+      @if (loading()) {
+        <p class="mt-5 text-sm" style="color: var(--color-text-muted)">…</p>
+      } @else if (filteredPlantations().length) {
+        <div class="mt-5 flex flex-col gap-3">
+          @for (p of filteredPlantations(); track p.id) {
+            <article class="flex flex-wrap items-start justify-between gap-4 rounded-xl border p-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-semibold" style="color: var(--color-text-primary)">{{ p.name || ('#' + p.id) }}</span>
+                  <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+                    {{ p.status || 'Active' }}
+                  </span>
+                  <span class="text-xs" style="color: var(--color-text-muted)">#{{ p.id }} · {{ p.hectares ?? 0 }} ha</span>
+                </div>
+                <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">
+                  {{ t.translate('admin.field.owner') }}: <strong>{{ growerName(p.palmGrowerId ?? p.ownerId) }}</strong> · {{ p.address || '—' }}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" (click)="openDetail(p)" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+                  {{ t.translate('admin.plantations.viewDetail') }}
+                </button>
+                <button type="button" (click)="openEditModal(p)" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-bg-surface); color: var(--color-brand-primary)">
+                  {{ t.translate('admin.operations.edit') }}
+                </button>
+                <button type="button" (click)="deletePlantation(p)" [disabled]="saving()" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">
+                  {{ t.translate('admin.operations.delete') }}
+                </button>
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="mt-5 text-sm" style="color: var(--color-text-muted)">
+          {{ plantations().length ? t.translate('admin.operations.noMatches') : t.translate('admin.plantations.empty') }}
+        </p>
+      }
+    </section>
+  }
+
+  <!-- CREATE / EDIT MODAL -->
+  @if (modalMode(); as mode) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" (click)="closeModal()" role="dialog" aria-modal="true">
+      <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)" (click)="$event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-bold" style="color: var(--color-text-primary)">
+            {{ mode === 'edit' ? t.translate('admin.users.editPlantation') : t.translate('admin.plantations.create') }}
+          </h2>
+          <button type="button" (click)="closeModal()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-text-secondary)">✕</button>
+        </div>
+
+        <form [formGroup]="form" (ngSubmit)="savePlantation()" class="mt-4 flex flex-col gap-3">
+          @if (mode === 'create') {
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.field.owner') }}
+              <select formControlName="palmGrowerId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (g of growers(); track g.id) {
+                  <option [ngValue]="g.id">{{ g.fullName || g.username }} ({{ g.email }})</option>
+                }
+              </select>
+            </label>
+          }
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.field.name') }}
+            <input formControlName="name" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.field.hectares') }}
+              <input type="number" step="0.1" min="0.1" formControlName="hectares" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+            </label>
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.field.address') }}
+              <input formControlName="address" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+            </label>
+          </div>
+          @if (mode === 'edit') {
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.users.coordinates') }}
+              <input formControlName="coordinates" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+            </label>
+          }
+          <div class="mt-2 flex justify-end gap-2">
+            <button type="button" (click)="closeModal()" class="rounded-xl px-4 py-2 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-text-secondary)">{{ t.translate('admin.operations.close') }}</button>
+            <button type="submit" [disabled]="saving() || form.invalid" class="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+              {{ mode === 'edit' ? t.translate('admin.operations.saveChanges') : t.translate('admin.plantations.create') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</section>

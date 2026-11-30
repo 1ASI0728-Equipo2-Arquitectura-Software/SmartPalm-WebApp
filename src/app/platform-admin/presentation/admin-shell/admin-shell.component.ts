@@ -35,6 +35,12 @@ export class AdminShellComponent {
       { id: 'home', label: this.t.translate('admin.nav.home'), route: '/admin', exact: true },
       { id: 'users', label: this.t.translate('admin.nav.users'), route: '/admin/users', exact: false },
       {
+        id: 'plantations',
+        label: this.t.translate('admin.nav.plantations'),
+        route: '/admin/plantations',
+        exact: false,
+      },
+      {
         id: 'subscriptions',
         label: this.t.translate('admin.nav.subscriptions'),
         route: '/admin/subscriptions',

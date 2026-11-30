@@ -19,6 +19,13 @@ export const platformAdminRoutes: Routes = [
           import('./views/admin-users/admin-users.component').then((m) => m.AdminUsersComponent),
       },
       {
+        path: 'plantations',
+        loadComponent: () =>
+          import('./views/admin-plantations/admin-plantations.component').then(
+            (m) => m.AdminPlantationsComponent,
+          ),
+      },
+      {
         path: 'growers',
         loadComponent: () =>
           import('./views/admin-growers/admin-growers.component').then((m) => m.AdminGrowersComponent),

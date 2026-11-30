@@ -1,9 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, finalize, forkJoin, of, switchMap } from 'rxjs';
+import { catchError, finalize, forkJoin, interval, of, switchMap } from 'rxjs';
 import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
 import { SensorReadingService } from '../../../../shared/infrastructure/sensor-reading.service';
 import { SensorReading } from '../../../../shared/domain/sensor-reading.model';
@@ -31,6 +32,7 @@ export class MonitoringHubComponent implements OnInit {
   private readonly iotContext = inject(IotDeviceContextService);
   private readonly fb = inject(FormBuilder);
   private readonly t = inject(TranslationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Active context is resolved from the authenticated API session. */
   readonly deviceMac = signal('');
@@ -213,6 +215,14 @@ export class MonitoringHubComponent implements OnInit {
 
   ngOnInit(): void {
     this.reload();
+    interval(30_000)
+      .pipe(
+        switchMap(() => this.edge.listGateways().pipe(catchError(() => of(null)))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((gateways) => {
+        if (gateways) this.gateways.set(gateways);
+      });
   }
 
   reload(): void {

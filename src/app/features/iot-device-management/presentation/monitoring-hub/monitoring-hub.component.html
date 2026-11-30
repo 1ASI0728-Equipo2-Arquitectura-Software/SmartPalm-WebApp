@@ -16,9 +16,25 @@
           <p class="mt-1 text-xs" style="color: var(--color-text-muted)">{{ ownershipLabel }} · {{ provisioningLabel }}</p>
           }
         </div>
-        <button type="button" (click)="reload()" class="rounded-xl px-4 py-2.5 text-sm font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
-          {{ refreshLabel }}
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          @if (availableContexts().length > 1) {
+            <select
+              [value]="deviceMac()"
+              (change)="selectDevice($any($event.target).value)"
+              class="rounded-xl border px-3 py-2.5 text-sm"
+              style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+            >
+              @for (ctx of availableContexts(); track ctx.deviceMac) {
+                <option [value]="ctx.deviceMac">
+                  #{{ ctx.plantationId }} · Sector #{{ ctx.sectorId }} · {{ ctx.deviceMac }}
+                </option>
+              }
+            </select>
+          }
+          <button type="button" (click)="reload()" class="rounded-xl px-4 py-2.5 text-sm font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+            {{ refreshLabel }}
+          </button>
+        </div>
       </div>
     </div>
 

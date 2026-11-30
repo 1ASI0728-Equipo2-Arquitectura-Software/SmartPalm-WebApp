@@ -186,6 +186,18 @@
         "Low": "Baja",
         "Medium": "Media",
         "High": "Alta"
+      },
+      "inspectionRequiresInProgress": "Para registrar una inspección, primero inicia una visita planificada (estado En progreso).",
+      "visitStatuses": {
+        "Planned": "Planificada",
+        "InProgress": "En progreso",
+        "Completed": "Completada",
+        "Cancelled": "Cancelada"
+      },
+      "interventionStatuses": {
+        "Registered": "Registrada",
+        "Verified": "Verificada",
+        "Rejected": "Rechazada"
       }
     },
     "home": {

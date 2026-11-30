@@ -102,7 +102,7 @@
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
-                        #{{ v.id }} · {{ v.scheduledDate }} · {{ v.status }}
+                        #{{ v.id }} · {{ v.scheduledDate }} · {{ visitStatusLabel(v.status) }}
                       </p>
                       <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
                         {{ agronomistName(v.agronomistId) }}
@@ -110,13 +110,13 @@
                       <p class="mt-1 text-xs" style="color: var(--color-text-primary)">{{ v.objectives }}</p>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
-                      @if (v.status === 'Scheduled') {
+                      @if (v.status === 'Planned') {
                         <button type="button" (click)="startVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ t.translate('admin.operations.startVisit') }}</button>
                       }
                       @if (v.status === 'InProgress') {
                         <button type="button" (click)="completeVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">{{ t.translate('admin.operations.completeVisit') }}</button>
                       }
-                      @if (v.status === 'Scheduled' || v.status === 'InProgress') {
+                      @if (v.status === 'Planned' || v.status === 'InProgress') {
                         <button type="button" (click)="cancelVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ t.translate('admin.operations.cancelVisit') }}</button>
                       }
                     </div>
@@ -134,13 +134,18 @@
         <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
           {{ t.translate('admin.operations.inspectionsTitle') }}
         </h2>
+        @if (!inProgressVisits().length) {
+          <p class="mt-3 rounded-xl border px-3.5 py-2.5 text-xs leading-5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+            {{ t.translate('admin.operations.inspectionRequiresInProgress') }}
+          </p>
+        }
         <form [formGroup]="inspectionForm" (ngSubmit)="registerInspection()" class="mt-4 flex flex-col gap-3">
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
               {{ t.translate('admin.operations.visit') }}
               <select formControlName="visitId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
-                @for (v of visits(); track v.id) {
-                  <option [ngValue]="v.id">#{{ v.id }} · {{ v.scheduledDate }} ({{ v.status }})</option>
+                @for (v of inProgressVisits(); track v.id) {
+                  <option [ngValue]="v.id">#{{ v.id }} · {{ v.scheduledDate }} ({{ visitStatusLabel(v.status) }})</option>
                 }
               </select>
             </label>
@@ -175,7 +180,7 @@
             {{ t.translate('admin.operations.observation') }}
             <textarea formControlName="description" rows="2" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
           </label>
-          <button type="submit" [disabled]="saving() || inspectionForm.invalid || !visits().length || !sectors().length" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+          <button type="submit" [disabled]="saving() || inspectionForm.invalid || !inProgressVisits().length || !sectors().length" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
             {{ t.translate('admin.operations.registerInspection') }}
           </button>
         </form>
@@ -273,7 +278,7 @@
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
-                      #{{ item.id }} · {{ interventionTypeLabel(item.type) }} · {{ item.status }}
+                      #{{ item.id }} · {{ interventionTypeLabel(item.type) }} · {{ interventionStatusLabel(item.status) }}
                     </p>
                     <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
                       {{ item.performedBy }} · {{ sectorName(item.sectorId) }} · {{ item.executionDate | date:'shortDate' }}

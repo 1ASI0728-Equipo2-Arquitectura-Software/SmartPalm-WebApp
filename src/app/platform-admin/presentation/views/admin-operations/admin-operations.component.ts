@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -41,6 +41,9 @@ export class AdminOperationsComponent implements OnInit {
   readonly selectedSectorId = signal<number>(0);
 
   readonly visits = signal<AdminFieldVisitDto[]>([]);
+  readonly inProgressVisits = computed(() =>
+    this.visits().filter((v) => v.status === 'InProgress'),
+  );
   readonly inspections = signal<AdminFieldInspectionDto[]>([]);
   readonly interventions = signal<AdminFieldInterventionDto[]>([]);
   readonly reports = signal<AdminTechnicalReportDto[]>([]);
@@ -192,10 +195,12 @@ export class AdminOperationsComponent implements OnInit {
           this.interventions.set(interventions);
 
           const firstSectorId = sectors[0]?.id ?? 0;
+          const firstInProgressVisit = visits.find((v) => v.status === 'InProgress');
           this.selectedSectorId.set(firstSectorId);
           this.inspectionForm.patchValue({
-            visitId: visits[0]?.id ?? 0,
+            visitId: firstInProgressVisit?.id ?? 0,
             sectorId: firstSectorId,
+            agronomistId: firstInProgressVisit?.agronomistId ?? (this.agronomists()[0]?.id ?? 0),
           });
           this.interventionForm.patchValue({ sectorId: firstSectorId });
           if (firstSectorId) {
@@ -253,6 +258,18 @@ export class AdminOperationsComponent implements OnInit {
     const key = `admin.operations.observationSeverities.${severity}`;
     const translated = this.t.translate(key);
     return translated === key ? severity : translated;
+  }
+
+  visitStatusLabel(status: string): string {
+    const key = `admin.operations.visitStatuses.${status}`;
+    const translated = this.t.translate(key);
+    return translated === key ? status : translated;
+  }
+
+  interventionStatusLabel(status: string): string {
+    const key = `admin.operations.interventionStatuses.${status}`;
+    const translated = this.t.translate(key);
+    return translated === key ? status : translated;
   }
 
   // ── Visits & Inspections ──────────────────────────────────
@@ -350,6 +367,11 @@ export class AdminOperationsComponent implements OnInit {
       return;
     }
     const raw = this.inspectionForm.getRawValue();
+    const selectedVisit = this.inProgressVisits().find((v) => v.id === Number(raw.visitId));
+    if (!selectedVisit) {
+      this.error.set(this.t.translate('admin.operations.inspectionRequiresInProgress'));
+      return;
+    }
     const nowIso = new Date().toISOString();
     const clientReference =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -360,10 +382,10 @@ export class AdminOperationsComponent implements OnInit {
     this.error.set('');
     this.success.set('');
     this.api
-      .registerInspection(Number(raw.visitId), {
+      .registerInspection(selectedVisit.id, {
         clientReference,
         sectorId: Number(raw.sectorId),
-        agronomistId: Number(raw.agronomistId),
+        agronomistId: selectedVisit.agronomistId,
         observations: [
           {
             description: raw.description.trim(),

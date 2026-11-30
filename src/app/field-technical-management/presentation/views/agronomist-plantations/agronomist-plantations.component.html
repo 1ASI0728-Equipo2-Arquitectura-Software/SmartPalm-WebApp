@@ -1,0 +1,81 @@
+<section class="min-h-dvh overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10" style="background: var(--color-bg-page)">
+  <div class="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6">
+  <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <a routerLink="/dashboard" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('agronomist.backDashboard') }}</a>
+        <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+          {{ t.translate('agronomist.plantations.title') }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">
+          {{ t.translate('agronomist.plantations.subtitle') }}
+        </p>
+      </div>
+      <button type="button" (click)="reload()" [disabled]="loading()" class="rounded-xl border px-3.5 py-2 text-xs font-semibold disabled:opacity-60" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+        {{ t.translate('dashboard.refresh') }}
+      </button>
+    </div>
+  </header>
+
+  @if (error()) {
+    <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">{{ error() }}</div>
+  }
+
+  @if (loading()) {
+    <p class="text-sm" style="color: var(--color-text-muted)">{{ t.translate('plant.list.loading') }}</p>
+  } @else if (plantations().length) {
+    <div class="grid gap-4 lg:grid-cols-2">
+      @for (p of plantations(); track p.id) {
+        <article class="flex flex-col justify-between gap-4 rounded-2xl border p-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-lg font-bold" style="color: var(--color-text-primary)">{{ p.name || ('#' + p.id) }}</h2>
+                <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
+                  {{ p.address || '—' }} · <strong>{{ p.hectares ?? 0 }} ha</strong>
+                </p>
+              </div>
+              <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+                {{ p.status || 'Active' }}
+              </span>
+            </div>
+
+            <div class="mt-4 border-t pt-3" style="border-color: var(--color-border-subtle)">
+              <p class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+                {{ t.translate('agronomist.plantations.sectors') }} ({{ p.sectors?.length ?? 0 }})
+              </p>
+              @if (p.sectors?.length) {
+                <div class="mt-2 flex flex-wrap gap-2">
+                  @for (s of p.sectors; track s.id) {
+                    <span class="rounded-lg border px-2.5 py-1 text-xs font-medium" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-text-primary)">
+                      {{ s.name || s.sectorName || ('#' + s.id) }}
+                    </span>
+                  }
+                </div>
+              } @else {
+                <p class="mt-1 text-xs" style="color: var(--color-text-muted)">{{ t.translate('agronomist.plantations.noSectors') }}</p>
+              }
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 border-t pt-3" style="border-color: var(--color-border-subtle)">
+            <a routerLink="/visitas" [queryParams]="{ plantationId: p.id }" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+              {{ t.translate('agronomist.plantations.goVisits') }}
+            </a>
+            <a routerLink="/intervenciones" [queryParams]="{ plantationId: p.id }" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+              {{ t.translate('agronomist.plantations.goInterventions') }}
+            </a>
+            <a routerLink="/reportes" [queryParams]="{ plantationId: p.id }" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+              {{ t.translate('agronomist.plantations.goReports') }}
+            </a>
+          </div>
+        </article>
+      }
+    </div>
+  } @else {
+    <div class="rounded-2xl border p-6 text-sm" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); color: var(--color-text-muted)">
+      {{ t.translate('agronomist.plantations.empty') }}
+    </div>
+  }
+  </div>
+</section>

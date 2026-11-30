@@ -64,6 +64,20 @@ export class AdminUsersComponent implements OnInit {
   readonly detailError = signal('');
   readonly editingPlantationId = signal<number | null>(null);
   readonly savingPlantation = signal(false);
+  readonly editingUser = signal(false);
+  readonly savingUserEdit = signal(false);
+  readonly assigningPlantationId = signal<number | null>(null);
+  readonly selectedAgronomistByPlantation = signal<Record<number, string>>({});
+
+  readonly agronomists = computed(() =>
+    this.users().filter((u) => (u.role || '').toLowerCase().includes('agronom')),
+  );
+
+  readonly userEditForm = this.fb.nonNullable.group({
+    fullName: ['', [Validators.required, Validators.minLength(2)]],
+    username: ['', [Validators.required, Validators.minLength(3)]],
+    email: ['', [Validators.required, Validators.email]],
+  });
 
   readonly plantationForm = this.fb.nonNullable.group({
     name: ['', Validators.required],
@@ -501,6 +515,74 @@ export class AdminUsersComponent implements OnInit {
         },
         error: (e) =>
           this.error.set(getApiErrorMessage(e, this.t.translate('admin.users.errorCreate'))),
+      });
+  }
+
+  startEditUser(user: AdminUserDto): void {
+    this.error.set('');
+    this.success.set('');
+    this.userEditForm.reset({
+      fullName: user.fullName || '',
+      username: user.username || '',
+      email: user.email || '',
+    });
+    this.editingUser.set(true);
+  }
+
+  saveUserEdit(): void {
+    const userId = this.selectedUserId();
+    if (!userId || this.userEditForm.invalid) {
+      this.userEditForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.userEditForm.getRawValue();
+    this.savingUserEdit.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .updateUser(userId, {
+        fullName: raw.fullName.trim(),
+        username: raw.username.trim(),
+        email: raw.email.trim(),
+      })
+      .pipe(finalize(() => this.savingUserEdit.set(false)))
+      .subscribe({
+        next: (updated) => {
+          this.editingUser.set(false);
+          this.selectedUserDetails.set(updated);
+          this.success.set(this.t.translate('admin.users.userUpdated'));
+          this.reload();
+        },
+        error: (e) =>
+          this.error.set(getApiErrorMessage(e, this.t.translate('admin.users.userUpdateError'))),
+      });
+  }
+
+  setAgronomistSelection(plantationId: number, agronomistId: string): void {
+    this.selectedAgronomistByPlantation.update((prev) => ({
+      ...prev,
+      [plantationId]: agronomistId,
+    }));
+  }
+
+  assignAgronomistToPlantation(plantationId: number): void {
+    const rawId = this.selectedAgronomistByPlantation()[plantationId];
+    const agronomistId = Number(rawId);
+    if (!Number.isInteger(agronomistId) || agronomistId <= 0) return;
+    this.assigningPlantationId.set(plantationId);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .createAffiliation(agronomistId, plantationId)
+      .pipe(finalize(() => this.assigningPlantationId.set(null)))
+      .subscribe({
+        next: () => {
+          this.success.set(this.t.translate('admin.users.agronomistAssigned'));
+        },
+        error: (e) =>
+          this.error.set(
+            getApiErrorMessage(e, this.t.translate('admin.users.agronomistAssignError')),
+          ),
       });
   }
 }

@@ -27,19 +27,28 @@ export class AppSidebarComponent {
 
   readonly _primaryItems = computed<SidebarItem[]>(() => [
     { id: 'dashboard', label: this.t.translate('sidebar.dashboard'), route: '/dashboard', exact: true },
-    { id: 'monitoring', label: this.t.translate('sidebar.monitoring'), route: '/monitoreo', exact: false },
     {
-      id: 'recommendations',
-      label: this.t.translate('sidebar.recommendations'),
-      route: '/recomendaciones',
+      id: 'plantations',
+      label: this.t.translate('sidebar.plantationPortfolio'),
+      route: '/plantaciones',
       exact: false,
     },
+    { id: 'monitoring', label: this.t.translate('sidebar.monitoring'), route: '/monitoreo', exact: false },
+    { id: 'alerts', label: this.t.translate('sidebar.alerts'), route: '/alertas', exact: false },
+    { id: 'visits', label: this.t.translate('sidebar.visits'), route: '/visitas', exact: false },
     {
       id: 'interventions',
       label: this.t.translate('sidebar.interventions'),
       route: '/intervenciones',
       exact: false,
     },
+    {
+      id: 'recommendations',
+      label: this.t.translate('sidebar.recommendations'),
+      route: '/recomendaciones',
+      exact: false,
+    },
+    { id: 'reports', label: this.t.translate('sidebar.reports'), route: '/reportes', exact: false },
   ]);
 
   readonly _accountItems = computed<SidebarItem[]>(() => [

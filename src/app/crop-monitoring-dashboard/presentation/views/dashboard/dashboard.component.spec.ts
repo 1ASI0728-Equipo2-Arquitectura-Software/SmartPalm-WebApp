@@ -126,6 +126,9 @@ function createStore(overrides: Record<string, unknown> = {}) {
     loading: signal(false),
     error: signal(''),
     sectorId: signal(1),
+    activeDeviceMac: signal(''),
+    availableContexts: signal([]),
+    selectDevice: vi.fn(),
     recommendations: signal([]),
     pendingRecommendations: signal([]),
     interventions: signal([]),
@@ -214,6 +217,22 @@ describe('DashboardComponent — agronomist desk (Spanish)', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Cola de revisión');
     expect(text).toMatch(/No hay recomendaciones pendientes/i);
+  });
+
+  it('syncs selected option with activeDeviceMac on initial render', async () => {
+    const store = createStore({
+      activeDeviceMac: signal('30:76:F5:A5:88:F8'),
+      availableContexts: signal([
+        { plantationId: 2, sectorId: 2, deviceMac: 'A4:CF:12:3B:89:10' },
+        { plantationId: 1, sectorId: 1, deviceMac: '30:76:F5:A5:88:F8' },
+      ]),
+    });
+    await setup('es', store).compileComponents();
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const select = (fixture.nativeElement as HTMLElement).querySelector('select') as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    expect(select.value).toBe('30:76:F5:A5:88:F8');
   });
 });
 

@@ -263,6 +263,16 @@ export interface AdminTechnicalReportDto {
   publishedAt?: string | null;
 }
 
+export interface AdminRecommendationDto {
+  id: number;
+  content: string;
+  type: string;
+  status: string;
+  createdAt: string;
+  approvedAt?: string | null;
+  publishedAt?: string | null;
+}
+
 /**
  * Admin operations for agronomist desk + palm-grower provisioning
  * (mobile grower app is separate; this console designates grower assets).
@@ -756,5 +766,104 @@ export class AdminApiService {
       `${this.base}/reports/${reportId}/publication`,
       {},
     );
+  }
+
+  updateReportContent(
+    reportId: number,
+    body: { title: string; content: string; findings: string | null },
+  ): Observable<AdminTechnicalReportDto> {
+    return this.http.patch<AdminTechnicalReportDto>(`${this.base}/reports/${reportId}`, body);
+  }
+
+  deleteReport(reportId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/reports/${reportId}`);
+  }
+
+  // ── Field Deletes & Observations ───────────────────────
+  deleteFieldVisit(visitId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/field/visits/${visitId}`);
+  }
+
+  deleteFieldInspection(inspectionId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/field/inspections/${inspectionId}`);
+  }
+
+  addInspectionObservation(
+    inspectionId: number,
+    observation: {
+      description: string;
+      category: string;
+      severity: string;
+      photoReferences: string[];
+      observedAt: string;
+    },
+  ): Observable<AdminFieldInspectionDto> {
+    return this.http.post<AdminFieldInspectionDto>(
+      `${this.base}/field/inspections/${inspectionId}/observations`,
+      { observation },
+    );
+  }
+
+  deleteFieldIntervention(interventionId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/field/interventions/${interventionId}`);
+  }
+
+  // ── Recommendations ────────────────────────────────────
+  listSectorRecommendations(sectorId: number): Observable<AdminRecommendationDto[]> {
+    return this.http
+      .get<AdminRecommendationDto[]>(`${this.base}/sectors/${sectorId}/recommendations`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  listGeneralRecommendations(): Observable<AdminRecommendationDto[]> {
+    return this.http
+      .get<AdminRecommendationDto[]>(`${this.base}/recommendations/general`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  createSectorRecommendation(
+    sectorId: number,
+    body: { agronomistId: number; content: string; reportId?: number | null },
+  ): Observable<AdminRecommendationDto> {
+    return this.http.post<AdminRecommendationDto>(
+      `${this.base}/sectors/${sectorId}/recommendations`,
+      body,
+    );
+  }
+
+  createGeneralRecommendation(body: {
+    agronomistId: number;
+    content: string;
+    reportId?: number | null;
+  }): Observable<AdminRecommendationDto> {
+    return this.http.post<AdminRecommendationDto>(`${this.base}/recommendations/general`, body);
+  }
+
+  updateRecommendationContent(
+    recommendationId: number,
+    content: string,
+  ): Observable<AdminRecommendationDto> {
+    return this.http.patch<AdminRecommendationDto>(
+      `${this.base}/recommendations/${recommendationId}`,
+      { content },
+    );
+  }
+
+  approveRecommendation(recommendationId: number): Observable<AdminRecommendationDto> {
+    return this.http.patch<AdminRecommendationDto>(
+      `${this.base}/recommendations/${recommendationId}/approval`,
+      {},
+    );
+  }
+
+  publishRecommendation(recommendationId: number): Observable<AdminRecommendationDto> {
+    return this.http.patch<AdminRecommendationDto>(
+      `${this.base}/recommendations/${recommendationId}/publication`,
+      {},
+    );
+  }
+
+  deleteRecommendation(recommendationId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/recommendations/${recommendationId}`);
   }
 }

@@ -198,4 +198,22 @@ describe('AdminUsersComponent', () => {
     expect(component.error()).toBeTruthy();
     expect(component.success()).toBe('');
   });
+
+  it('hides the create form by default and opens it via openCreateUser / closes via backToList', () => {
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.creatingUser()).toBe(false);
+    expect(fixture.nativeElement.querySelector('#create-user')).toBeNull();
+
+    component.openCreateUser();
+    fixture.detectChanges();
+    expect(component.creatingUser()).toBe(true);
+    expect(fixture.nativeElement.querySelector('#create-user')).not.toBeNull();
+
+    component.backToList();
+    fixture.detectChanges();
+    expect(component.creatingUser()).toBe(false);
+    expect(fixture.nativeElement.querySelector('#create-user')).toBeNull();
+  });
 });

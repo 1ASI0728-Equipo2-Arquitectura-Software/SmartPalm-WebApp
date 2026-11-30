@@ -1,9 +1,25 @@
 <section class="flex flex-col gap-6">
   <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
-    <div>
-      <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('admin.common.back') }}</a>
-      <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">{{ title }}</h1>
-      <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">{{ subtitle }}</p>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        @if (creatingUser() || selectedUser()) {
+          <button type="button" (click)="backToList()" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.users.backList') }}</button>
+        } @else {
+          <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('admin.common.back') }}</a>
+        }
+        <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">{{ title }}</h1>
+        <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">{{ subtitle }}</p>
+      </div>
+      @if (!creatingUser() && !selectedUser()) {
+        <button
+          type="button"
+          (click)="openCreateUser()"
+          class="rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:opacity-90"
+          style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+        >
+          + {{ t.translate('admin.users.quickCreate') }}
+        </button>
+      }
     </div>
   </header>
 
@@ -14,41 +30,46 @@
     <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-emerald-15); color: var(--color-brand-primary); border-color: var(--color-brand-secondary)">{{ success() }}</div>
   }
 
-  @if (!selectedUser()) {
-    <div class="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
-      <form id="create-user" (ngSubmit)="submit()" [formGroup]="form" class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
-        <div class="flex items-center gap-2">
+  @if (creatingUser()) {
+    <form id="create-user" (ngSubmit)="submit()" [formGroup]="form" class="mx-auto w-full max-w-2xl rounded-2xl border px-6 py-6" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex items-center gap-2">
         <span class="flex h-8 w-8 items-center justify-center rounded-full" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
         </span>
-          <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ createTitle }}</h2>
-        </div>
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ createTitle }}</h2>
+      </div>
 
-        <label class="mt-4 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ fullNameLabel }}</label>
-        <input formControlName="fullName" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:ring-2" style="border-color: var(--color-border-subtle); color: var(--color-text-primary); --tw-ring-color: var(--color-brand-secondary)" />
+      <label class="mt-4 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ fullNameLabel }}</label>
+      <input formControlName="fullName" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:ring-2" style="border-color: var(--color-border-subtle); color: var(--color-text-primary); --tw-ring-color: var(--color-brand-secondary)" />
 
-        <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ usernameLabel }}</label>
-        <input formControlName="username" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+      <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ usernameLabel }}</label>
+      <input formControlName="username" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
 
-        <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ emailLabel }}</label>
-        <input formControlName="email" type="email" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+      <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ emailLabel }}</label>
+      <input formControlName="email" type="email" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
 
-        <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ passwordLabel }}</label>
-        <input formControlName="password" type="password" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+      <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ passwordLabel }}</label>
+      <input formControlName="password" type="password" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
 
-        <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ roleFieldLabel }}</label>
-        <select formControlName="role" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
-          @for (opt of roleOptions; track opt.value) {
-            <option [value]="opt.value">{{ roleOptionLabel(opt.labelKey) }}</option>
-          }
-        </select>
-        <p class="mt-1.5 text-[11px] leading-4" style="color: var(--color-text-muted)">{{ roleHelp }}</p>
+      <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ roleFieldLabel }}</label>
+      <select formControlName="role" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm outline-none" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+        @for (opt of roleOptions; track opt.value) {
+          <option [value]="opt.value">{{ roleOptionLabel(opt.labelKey) }}</option>
+        }
+      </select>
+      <p class="mt-1.5 text-[11px] leading-4" style="color: var(--color-text-muted)">{{ roleHelp }}</p>
 
-        <button type="submit" [disabled]="saving() || form.invalid" class="mt-5 w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+      <div class="mt-5 flex flex-wrap gap-3">
+        <button type="submit" [disabled]="saving() || form.invalid" class="rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
           {{ submitLabel }}
         </button>
-      </form>
-
+        <button type="button" (click)="backToList()" [disabled]="saving()" class="rounded-xl px-4 py-2.5 text-sm font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">
+          {{ tr('admin.users.cancelEdit') }}
+        </button>
+      </div>
+    </form>
+  } @else if (!selectedUser()) {
+    <div class="flex flex-col gap-5">
       <div class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ listTitle }}</h2>
@@ -64,8 +85,8 @@
           </button>
         </div>
 
-        <div class="mt-4 grid gap-2 sm:grid-cols-2">
-          <input [value]="search()" (input)="search.set($any($event.target).value)" [placeholder]="t.translate('admin.users.search')" class="rounded-lg border px-3 py-2 text-sm sm:col-span-2" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+        <div class="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+          <input [value]="search()" (input)="search.set($any($event.target).value)" [placeholder]="t.translate('admin.users.search')" class="rounded-lg border px-3 py-2 text-sm sm:col-span-2 lg:col-span-2" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
           <select [value]="roleFilter()" (change)="roleFilter.set($any($event.target).value)" class="rounded-lg border px-3 py-2 text-sm" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
             <option value="all">{{ t.translate('admin.users.filterAllRoles') }}</option>
             <option value="grower">{{ t.translate('admin.users.role.grower') }}</option>
@@ -78,8 +99,8 @@
           </select>
           <input type="number" min="0" [value]="minHectares()" (input)="minHectares.set($any($event.target).value)" [placeholder]="t.translate('admin.users.minHectares')" class="rounded-lg border px-3 py-2 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
           <input type="number" min="0" [value]="maxHectares()" (input)="maxHectares.set($any($event.target).value)" [placeholder]="t.translate('admin.users.maxHectares')" class="rounded-lg border px-3 py-2 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
-          <input type="number" min="0" [value]="minDevices()" (input)="minDevices.set($any($event.target).value)" [placeholder]="t.translate('admin.users.minDevices')" class="rounded-lg border px-3 py-2 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
-          <input type="number" min="0" [value]="maxDevices()" (input)="maxDevices.set($any($event.target).value)" [placeholder]="t.translate('admin.users.maxDevices')" class="rounded-lg border px-3 py-2 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+          <input type="number" min="0" [value]="minDevices()" (input)="minDevices.set($any($event.target).value)" [placeholder]="t.translate('admin.users.minDevices')" class="rounded-lg border px-3 py-2 text-sm sm:col-span-1 lg:col-span-3" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+          <input type="number" min="0" [value]="maxDevices()" (input)="maxDevices.set($any($event.target).value)" [placeholder]="t.translate('admin.users.maxDevices')" class="rounded-lg border px-3 py-2 text-sm sm:col-span-1 lg:col-span-3" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
         </div>
 
         @if (loading()) {
@@ -91,7 +112,7 @@
         } @else if (!filteredRows().length) {
           <p class="mt-6 text-sm" style="color: var(--color-text-secondary)">{{ t.translate('admin.users.noMatches') }}</p>
         } @else {
-          <ul class="mt-4 flex max-h-[32rem] flex-col gap-3 overflow-y-auto pr-1">
+          <ul class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             @for (u of filteredRows(); track u.id) {
               <li (click)="selectUser(u)" (keydown.enter)="selectUser(u)" tabindex="0" class="rounded-xl border px-4 py-3.5 transition hover:bg-[var(--color-bg-soft-2)]" [style.border-color]="selectedUserId() === u.id ? 'var(--color-brand-primary)' : 'var(--color-border-subtle)'">
                 <div class="flex items-start justify-between gap-3">
@@ -162,7 +183,7 @@
 
   @if (selectedUser(); as selected) {
     <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
-      <button type="button" (click)="selectedUserId.set(null); selectedUserDetails.set(null); editingUser.set(false)" class="mb-4 text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.users.backList') }}</button>
+      <button type="button" (click)="backToList()" class="mb-4 text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.users.backList') }}</button>
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ tr('admin.users.detailTitle') }}</p>

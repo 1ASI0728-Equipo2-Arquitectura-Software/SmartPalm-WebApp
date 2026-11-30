@@ -1,6 +1,7 @@
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError, finalize, map, switchMap } from 'rxjs/operators';
 import {
@@ -39,7 +40,12 @@ export class AdminUsersComponent implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly deletionWorkflow = inject(AdminUserDeletionService);
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   readonly t = inject(TranslationService);
+
+  readonly creatingUser = signal(false);
 
   readonly users = signal<AdminUserDto[]>([]);
   readonly subscriptions = signal<AdminSubscriptionDto[]>([]);
@@ -172,6 +178,36 @@ export class AdminUsersComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const initialFragment = this.route.snapshot.fragment;
+    let handledInitialFragment = false;
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const view = params.get('view');
+        const requestedId = Number(params.get('userId'));
+        if (view === 'create' || (!handledInitialFragment && initialFragment === 'create-user')) {
+          handledInitialFragment = true;
+          this.creatingUser.set(true);
+          this.selectedUserId.set(null);
+          this.selectedUserDetails.set(null);
+          this.editingUser.set(false);
+          this.editingPlantationId.set(null);
+          return;
+        }
+        handledInitialFragment = true;
+        if (Number.isInteger(requestedId) && requestedId > 0) {
+          this.creatingUser.set(false);
+          if (this.selectedUserId() !== requestedId) {
+            this.loadUserDetailById(requestedId);
+          }
+          return;
+        }
+        this.creatingUser.set(false);
+        this.selectedUserId.set(null);
+        this.selectedUserDetails.set(null);
+        this.editingUser.set(false);
+        this.editingPlantationId.set(null);
+      });
     this.reload();
   }
 
@@ -268,25 +304,61 @@ export class AdminUsersComponent implements OnInit {
     return user.plantations.reduce((sum, plantation) => sum + (plantation.hectares ?? 0), 0);
   }
 
-  selectUser(user: AdminUserDto): void {
+  openCreateUser(): void {
+    this.error.set('');
+    this.success.set('');
+    this.selectedUserId.set(null);
+    this.selectedUserDetails.set(null);
+    this.editingUser.set(false);
     this.editingPlantationId.set(null);
-    this.selectedUserId.set(user.id);
+    this.creatingUser.set(true);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: 'create' },
+    });
+  }
+
+  backToList(): void {
+    this.creatingUser.set(false);
+    this.selectedUserId.set(null);
+    this.selectedUserDetails.set(null);
+    this.editingUser.set(false);
+    this.editingPlantationId.set(null);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {},
+    });
+  }
+
+  selectUser(user: AdminUserDto): void {
+    this.creatingUser.set(false);
+    this.editingUser.set(false);
+    this.loadUserDetailById(user.id);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { userId: user.id },
+    });
+  }
+
+  private loadUserDetailById(userId: number): void {
+    this.editingPlantationId.set(null);
+    this.selectedUserId.set(userId);
     this.selectedUserDetails.set(null);
     this.detailLoading.set(true);
     this.detailError.set('');
     this.api
-      .getUser(user.id)
+      .getUser(userId)
       .pipe(
         finalize(() => {
-          if (this.selectedUserId() === user.id) this.detailLoading.set(false);
+          if (this.selectedUserId() === userId) this.detailLoading.set(false);
         }),
       )
       .subscribe({
         next: (details) => {
-          if (this.selectedUserId() === user.id) this.selectedUserDetails.set(details);
+          if (this.selectedUserId() === userId) this.selectedUserDetails.set(details);
         },
         error: (error) => {
-          if (this.selectedUserId() === user.id) {
+          if (this.selectedUserId() === userId) {
             this.detailError.set(
               getApiErrorMessage(error, this.t.translate('admin.users.errorDetail')),
             );
@@ -511,6 +583,7 @@ export class AdminUsersComponent implements OnInit {
             password: '',
             role: 'Agronomist',
           });
+          this.backToList();
           this.reload();
         },
         error: (e) =>

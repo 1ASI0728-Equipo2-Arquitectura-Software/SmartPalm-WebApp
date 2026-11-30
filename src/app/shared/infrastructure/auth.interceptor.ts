@@ -39,9 +39,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         !isAuthRequest &&
         !environment.demoAuth
       ) {
-        const wasAdmin = authService.currentUser?.role === 'administrator';
         authService.logout();
-        router.navigate([wasAdmin ? '/auth/login/admin' : '/auth/login']);
+        router.navigate(['/']);
       }
       return throwError(() => error);
     }),

@@ -82,6 +82,6 @@ export class AdminShellComponent {
 
   logout(): void {
     this.auth.logout();
-    this.router.navigate(['/auth/login/admin']);
+    this.router.navigate(['/']);
   }
 }

@@ -92,6 +92,37 @@ export interface AdminSubscriptionStatusDto extends AdminSubscriptionDto {
   status: string;
 }
 
+export interface AdminPaymentDto {
+  id: number;
+  userId: number;
+  planName: string;
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+  status: string;
+  processedAt: string;
+}
+
+export interface AdminPlanDto {
+  type: string;
+  name: string;
+  price: number;
+  billingCycle: string;
+  maxHectares?: number | null;
+  maxSensors?: number | null;
+  maxPlantationHistory?: number | null;
+}
+
+export interface UpsertAdminPlanBody {
+  id?: string | null;
+  name: string;
+  price: number;
+  billingCycle: string;
+  maxHectares?: number | null;
+  maxSensors?: number | null;
+  maxPlantationHistory?: number | null;
+}
+
 export interface AdminPlantationDto {
   id: number;
   name?: string;
@@ -192,6 +223,13 @@ export class AdminApiService {
     return this.http.get<AdminUserDto>(`${this.base}/admin/users/${userId}`);
   }
 
+  updateUser(
+    userId: number,
+    body: { fullName: string; email: string; username?: string },
+  ): Observable<AdminUserDto> {
+    return this.http.patch<AdminUserDto>(`${this.base}/admin/users/${userId}`, body);
+  }
+
   // ── Subscriptions ──────────────────────────────────────
   createSubscription(
     userId: number,
@@ -264,6 +302,35 @@ export class AdminApiService {
 
   cancelSubscription(userId: number): Observable<unknown> {
     return this.http.post(`${this.base}/admin/subscriptions/cancel`, { userId });
+  }
+
+  listAllPayments(): Observable<AdminPaymentDto[]> {
+    return this.http
+      .get<AdminPaymentDto[]>(`${this.base}/admin/subscriptions/payments`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  listAdminPlans(): Observable<AdminPlanDto[]> {
+    return this.http
+      .get<AdminPlanDto[]>(`${this.base}/admin/subscriptions/plans`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  createAdminPlan(body: UpsertAdminPlanBody): Observable<AdminPlanDto> {
+    return this.http.post<AdminPlanDto>(`${this.base}/admin/subscriptions/plans`, body);
+  }
+
+  updateAdminPlan(planId: string, body: UpsertAdminPlanBody): Observable<AdminPlanDto> {
+    return this.http.patch<AdminPlanDto>(
+      `${this.base}/admin/subscriptions/plans/${encodeURIComponent(planId)}`,
+      body,
+    );
+  }
+
+  deleteAdminPlan(planId: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.base}/admin/subscriptions/plans/${encodeURIComponent(planId)}`,
+    );
   }
 
   // ── Plantations ────────────────────────────────────────
@@ -373,6 +440,28 @@ export class AdminApiService {
     return this.http.post(
       `${this.base}/admin/iot-devices/${encodeURIComponent(iotMac)}/revoke`,
       {},
+    );
+  }
+
+  updateIotDevice(
+    iotMac: string,
+    body: { plantationId: number; sectorId: number },
+  ): Observable<AdminGatewayDeviceDto> {
+    return this.http.patch<AdminGatewayDeviceDto>(
+      `${this.base}/admin/iot-devices/${encodeURIComponent(iotMac)}`,
+      body,
+    );
+  }
+
+  deleteIotDevice(iotMac: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.base}/admin/iot-devices/${encodeURIComponent(iotMac)}`,
+    );
+  }
+
+  deleteDeviceSensorReadings(deviceMac: string): Observable<{ deviceMac: string; deletedReadings: number }> {
+    return this.http.delete<{ deviceMac: string; deletedReadings: number }>(
+      `${this.base}/admin/devices/${encodeURIComponent(deviceMac)}/sensor-readings`,
     );
   }
 

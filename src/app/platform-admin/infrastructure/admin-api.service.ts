@@ -355,7 +355,8 @@ export class AdminApiService {
   }
 
   listSubscriptionsForUsers(users: AdminUserDto[]): Observable<AdminSubscriptionDto[]> {
-    return from(users).pipe(
+    const subscribable = users.filter((u) => !(u.role || '').toLowerCase().includes('admin'));
+    return from(subscribable).pipe(
       mergeMap(
         (user) =>
           this.getSubscriptionForUser(user.id).pipe(

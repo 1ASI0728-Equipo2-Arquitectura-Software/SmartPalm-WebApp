@@ -93,6 +93,15 @@ export class AdminFieldComponent implements OnInit {
     return Array.from(groups.values());
   });
 
+  readonly assigningMode = signal(false);
+  readonly editingDeviceMac = signal<string | null>(null);
+  readonly savingDeviceEdit = signal(false);
+
+  readonly deviceEditForm = this.fb.nonNullable.group({
+    plantationId: [0, [Validators.required, Validators.min(1)]],
+    sectorId: [0, [Validators.required, Validators.min(1)]],
+  });
+
   form = this.fb.nonNullable.group({
     plantationName: ['', [Validators.required, nonBlank]],
     hectares: [12, [Validators.required, positiveArea]],
@@ -134,7 +143,101 @@ export class AdminFieldComponent implements OnInit {
       tap((id) => this.syncPlantationValidators(id)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe();
+    this.syncIotMacState();
+    this.form.controls.gatewayMac.valueChanges.pipe(
+      tap(() => this.syncIotMacState()),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
     this.reloadPlantations();
+  }
+
+  private syncIotMacState(): void {
+    const gatewayValid =
+      this.form.controls.gatewayMac.valid && this.form.controls.gatewayMac.value.trim().length > 0;
+    if (gatewayValid) {
+      if (this.form.controls.iotMac.disabled) this.form.controls.iotMac.enable({ emitEvent: false });
+    } else if (this.form.controls.iotMac.enabled) {
+      this.form.controls.iotMac.disable({ emitEvent: false });
+    }
+  }
+
+  openAssignForGrower(growerId: number): void {
+    this.selectGrower(growerId);
+    this.assigningMode.set(true);
+    this.syncIotMacState();
+  }
+
+  closeAssignMode(): void {
+    this.assigningMode.set(false);
+    this.reloadPlantations();
+  }
+
+  startEditDevice(device: AdminFieldDevice): void {
+    this.error.set('');
+    this.success.set('');
+    this.editingDeviceMac.set(device.deviceMac);
+    this.deviceEditForm.reset({
+      plantationId: device.plantationId,
+      sectorId: device.sectorId,
+    });
+  }
+
+  saveDeviceEdit(): void {
+    const mac = this.editingDeviceMac();
+    if (!mac || this.deviceEditForm.invalid) {
+      this.deviceEditForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.deviceEditForm.getRawValue();
+    this.savingDeviceEdit.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .updateIotDevice(mac, {
+        plantationId: Number(raw.plantationId),
+        sectorId: Number(raw.sectorId),
+      })
+      .pipe(finalize(() => this.savingDeviceEdit.set(false)))
+      .subscribe({
+        next: () => {
+          this.editingDeviceMac.set(null);
+          this.success.set(this.t.translate('admin.field.deviceUpdated'));
+          this.reloadPlantations();
+        },
+        error: (e) =>
+          this.error.set(getApiErrorMessage(e, this.t.translate('admin.field.deviceUpdateError'))),
+      });
+  }
+
+  deleteIotDeviceAndData(device: AdminFieldDevice): void {
+    const confirmation = this.t
+      .translate('admin.field.deleteDeviceConfirm')
+      .replace('{{mac}}', device.deviceMac);
+    if (typeof window !== 'undefined' && !window.confirm(confirmation)) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .deleteIotDevice(device.deviceMac)
+      .pipe(
+        switchMap(() =>
+          this.api.deleteDeviceSensorReadings(device.deviceMac).pipe(catchError(() => of(null))),
+        ),
+        finalize(() => this.saving.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          if (this.selectedDevice()?.deviceMac === device.deviceMac) {
+            this.selectedDevice.set(null);
+            this.readings.set([]);
+            this.readingRequests.next('');
+          }
+          this.success.set(this.t.translate('admin.field.deviceDeleted'));
+          this.reloadPlantations();
+        },
+        error: (e) =>
+          this.error.set(getApiErrorMessage(e, this.t.translate('admin.field.deviceDeleteError'))),
+      });
   }
 
   get title(): string {

@@ -114,7 +114,7 @@ describe('AdminFieldComponent', () => {
     const { fixture, component } = setup();
     expect(component.form.controls.ownerUserId.value).toBe(0);
     expect(component.form.controls.existingPlantationId.value).toBe(0);
-    component.selectGrower(1);
+    component.openAssignForGrower(1);
     fixture.detectChanges();
     const options = Array.from(
       fixture.nativeElement.querySelectorAll(
@@ -140,6 +140,7 @@ describe('AdminFieldComponent', () => {
     expect(component.selectedGrowerId()).toBe(2);
     expect(component.form.controls.ownerUserId.value).toBe(2);
     expect(component.form.controls.existingPlantationId.value).toBe(0);
+    component.assigningMode.set(true);
     fixture.detectChanges();
     const options = Array.from(
       fixture.nativeElement.querySelectorAll(
@@ -271,6 +272,7 @@ describe('AdminFieldComponent', () => {
 
   it('starts without an assumed zone and displays the zone guidance', () => {
     const fixture = TestBed.createComponent(AdminFieldComponent);
+    fixture.componentInstance.assigningMode.set(true);
     fixture.detectChanges();
     expect(fixture.componentInstance.form.controls.monitoringZoneId.invalid).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('admin.field.zoneHelp');
@@ -538,7 +540,7 @@ describe('AdminFieldComponent', () => {
 
   it('rejects a new owner inconsistent with the grower filter', () => {
     const { fixture, component } = setup();
-    component.selectGrower(1);
+    component.openAssignForGrower(1);
     fixture.detectChanges();
     const options = Array.from(
       fixture.nativeElement.querySelectorAll('select[formControlName="ownerUserId"] option'),

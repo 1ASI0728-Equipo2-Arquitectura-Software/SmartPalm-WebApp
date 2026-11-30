@@ -1,7 +1,11 @@
 <section class="flex flex-col gap-6">
   <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
-    <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.common.back') }}</a>
-    <h1 class="text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">{{ title }}</h1>
+    @if (assigningMode()) {
+      <button type="button" (click)="closeAssignMode()" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.field.backToDevices') }}</button>
+    } @else {
+      <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ tr('admin.common.back') }}</a>
+    }
+    <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">{{ title }}</h1>
     <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">{{ subtitle }}</p>
     <p class="mt-2 text-xs leading-5" style="color: var(--color-text-muted)">{{ fieldHint }}</p>
   </header>
@@ -25,9 +29,12 @@
       </select>
     </div>
     @if (activeGrowers().length) {
-      <div class="mt-3 flex flex-wrap gap-2">
+      <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         @for (grower of activeGrowers(); track grower.id) {
-          <button type="button" (click)="selectGrower(grower.id)" class="rounded-full border px-3 py-1.5 text-xs font-semibold" [style.border-color]="selectedGrowerId() === grower.id ? 'var(--color-brand-primary)' : 'var(--color-border-subtle)'" style="color: var(--color-brand-primary)">{{ grower.fullName || grower.username }} · {{ grower.username }}</button>
+          <div class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5" [style.border-color]="selectedGrowerId() === grower.id ? 'var(--color-brand-primary)' : 'var(--color-border-subtle)'">
+            <button type="button" (click)="selectGrower(grower.id)" class="min-w-0 flex-1 truncate text-left text-xs font-semibold" style="color: var(--color-text-primary)">{{ grower.fullName || grower.username }} · {{ grower.username }}</button>
+            <button type="button" (click)="openAssignForGrower(grower.id)" class="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ tr('admin.field.assignDevicesBtn') }}</button>
+          </div>
         }
       </div>
     } @else if (!loading()) {
@@ -35,6 +42,7 @@
     }
   </section>
 
+  @if (assigningMode()) {
   <form (ngSubmit)="runSetup()" [formGroup]="form" class="grid gap-5 lg:grid-cols-2">
     <div class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
       <div class="flex items-center gap-2">
@@ -92,6 +100,9 @@
 
       <label class="mt-3 block text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">{{ iotMacLabel }}</label>
       <input formControlName="iotMac" autocomplete="off" class="mt-1.5 w-full rounded-xl border px-3 py-2.5 font-mono text-sm outline-none disabled:opacity-50" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+      @if (form.controls.iotMac.disabled) {
+        <p class="mt-1 text-xs" style="color: var(--color-text-muted)">{{ tr('admin.field.iotRequiresGateway') }}</p>
+      }
       @if (form.controls.iotMac.invalid && form.controls.iotMac.touched) {
         <p class="mt-1 text-xs" style="color: var(--color-danger)">{{ tr('admin.field.invalidMac') }}</p>
       }
@@ -108,6 +119,7 @@
       </button>
     </div>
   </form>
+  }
 
   @if (gatewayCloudKey() || iotBootstrapKey()) {
     <div class="rounded-2xl border px-5 py-5" style="background: var(--color-warning-10, var(--color-bg-surface)); border-color: var(--color-brand-secondary); box-shadow: var(--shadow-card)">
@@ -180,11 +192,25 @@
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <button type="button" (click)="selectDevice(device)" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ tr('admin.field.viewReadings') }}</button>
+                      <button type="button" (click)="startEditDevice(device)" [disabled]="saving()" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-bg-surface); color: var(--color-brand-primary)">{{ tr('admin.field.editDevice') }}</button>
                       @if (!device.isProvisioned && provisionHelp) { <button type="button" (click)="provisionDevice(device)" [disabled]="saving()" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-bg-surface); color: var(--color-brand-primary)">{{ tr('admin.field.provision') }}</button> }
                       @if (device.isActive) { <button type="button" (click)="revokeDevice(device)" [disabled]="saving()" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ tr('admin.field.revoke') }}</button> }
+                      <button type="button" (click)="deleteIotDeviceAndData(device)" [disabled]="saving()" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ tr('admin.field.deleteDevice') }}</button>
                       <button type="button" (click)="deleteGateway(device)" [disabled]="saving()" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ tr('admin.field.deleteGateway') }}</button>
                     </div>
                   </div>
+                  @if (editingDeviceMac() === device.deviceMac) {
+                    <form [formGroup]="deviceEditForm" (ngSubmit)="saveDeviceEdit()" class="mt-3 rounded-lg border bg-white p-3" style="border-color: var(--color-border-subtle)">
+                      <div class="grid gap-2 sm:grid-cols-2">
+                        <label class="text-xs" style="color: var(--color-text-secondary)">{{ tr('admin.users.plantationId') }}<input type="number" min="1" formControlName="plantationId" class="mt-1 w-full rounded-lg border px-2.5 py-1.5 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" /></label>
+                        <label class="text-xs" style="color: var(--color-text-secondary)">{{ tr('admin.users.sectorId') }}<input type="number" min="1" formControlName="sectorId" class="mt-1 w-full rounded-lg border px-2.5 py-1.5 text-sm" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" /></label>
+                      </div>
+                      <div class="mt-2.5 flex gap-2">
+                        <button type="submit" [disabled]="savingDeviceEdit() || deviceEditForm.invalid" class="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ tr('admin.field.saveDevice') }}</button>
+                        <button type="button" (click)="editingDeviceMac.set(null)" [disabled]="savingDeviceEdit()" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-brand-primary)">{{ tr('admin.users.cancelEdit') }}</button>
+                      </div>
+                    </form>
+                  }
                 </li>
               }
             </ul>
@@ -192,7 +218,6 @@
         }
       </div>
     }
-    <p class="mt-4 rounded-lg px-3 py-2 text-xs" style="background: var(--color-bg-soft-2); color: var(--color-text-secondary)">{{ tr('admin.field.deviceActionsLimited') }}</p>
   </section>
 
   @if (selectedDevice(); as device) {

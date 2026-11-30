@@ -306,10 +306,13 @@ describe('AdminGrowersComponent', () => {
     expect(api.createPlantation).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the IoT input controlled by the reactive form', () => {
+  it('disables the IoT input until a valid gateway MAC is entered', () => {
     const input = fixture.nativeElement.querySelector(
       '[formControlName="iotMac"]',
     ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    component.form.controls.gatewayMac.setValue('AA:BB:CC:DD:EE:FF');
+    fixture.detectChanges();
     expect(input.disabled).toBe(false);
     input.value = '11:22:33:44:55:66';
     input.dispatchEvent(new Event('input'));

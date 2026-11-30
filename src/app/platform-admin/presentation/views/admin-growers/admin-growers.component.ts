@@ -95,6 +95,11 @@ export class AdminGrowersComponent implements OnInit {
   ngOnInit(): void {
     this.applyModeValidators(this.form.controls.mode.value);
     this.setRequired(this.form.controls.agronomistId, this.form.controls.linkAgronomist.value);
+    this.syncIotMacState();
+    this.form.controls.gatewayMac.valueChanges.pipe(
+      tap(() => this.syncIotMacState()),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
     this.form.controls.mode.valueChanges.pipe(
       tap((mode) => this.applyModeValidators(mode)),
       takeUntilDestroyed(this.destroyRef),
@@ -109,6 +114,16 @@ export class AdminGrowersComponent implements OnInit {
   private setRequired(control: FormControl, required: boolean): void {
     control.setValidators(required ? [positiveId] : []);
     control.updateValueAndValidity();
+  }
+
+  private syncIotMacState(): void {
+    const gatewayValid =
+      this.form.controls.gatewayMac.valid && this.form.controls.gatewayMac.value.trim().length > 0;
+    if (gatewayValid) {
+      if (this.form.controls.iotMac.disabled) this.form.controls.iotMac.enable({ emitEvent: false });
+    } else if (this.form.controls.iotMac.enabled) {
+      this.form.controls.iotMac.disable({ emitEvent: false });
+    }
   }
 
   private applyModeValidators(mode: 'existing' | 'create'): void {

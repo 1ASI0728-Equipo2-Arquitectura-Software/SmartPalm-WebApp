@@ -94,7 +94,12 @@ export class IotDeviceContextService {
           ),
         ).pipe(
           map((groups) => {
-            const all = groups.flat();
+            const all = groups.flat().sort(
+              (a, b) =>
+                a.plantationId - b.plantationId ||
+                a.sectorId - b.sectorId ||
+                a.deviceMac.localeCompare(b.deviceMac),
+            );
             this.availableContexts.set(all);
             if (!all.length) {
               throw new Error('No registered IoT devices were found for this account.');

@@ -25,7 +25,7 @@
               style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
             >
               @for (ctx of availableContexts(); track ctx.deviceMac) {
-                <option [value]="ctx.deviceMac">
+                <option [value]="ctx.deviceMac" [selected]="ctx.deviceMac === deviceMac()">
                   #{{ ctx.plantationId }} · Sector #{{ ctx.sectorId }} · {{ ctx.deviceMac }}
                 </option>
               }

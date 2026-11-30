@@ -81,11 +81,11 @@ export class RecommendationService {
     );
   }
 
-  getById(id: number, _sectorId?: number): Observable<Recommendation> {
+  getById(id: number, sectorId?: number): Observable<Recommendation> {
     return this.http.get<RecommendationBackendDto>(`${this.api}/recommendations/${id}`).pipe(
       map((dto) =>
         recommendationFromBackend(dto, {
-          sectorId: 0,
+          sectorId: sectorId && sectorId > 0 ? sectorId : null,
           agronomistId: this.currentAgronomistId(),
         }),
       ),
@@ -129,39 +129,39 @@ export class RecommendationService {
     );
   }
 
-  updateContent(id: number, content: string): Observable<Recommendation> {
+  updateContent(id: number, content: string, sectorId?: number): Observable<Recommendation> {
     return this.http
       .patch<RecommendationBackendDto>(`${this.api}/recommendations/${id}`, { content })
       .pipe(
         map((dto) =>
           recommendationFromBackend(dto, {
-            sectorId: 0,
+            sectorId: sectorId && sectorId > 0 ? sectorId : null,
             agronomistId: this.currentAgronomistId(),
           }),
         ),
       );
   }
 
-  approve(id: number, _sectorId?: number): Observable<Recommendation> {
+  approve(id: number, sectorId?: number): Observable<Recommendation> {
     return this.http
       .patch<RecommendationBackendDto>(`${this.api}/recommendations/${id}/approval`, {})
       .pipe(
         map((dto) =>
           recommendationFromBackend(dto, {
-            sectorId: 0,
+            sectorId: sectorId && sectorId > 0 ? sectorId : null,
             agronomistId: this.currentAgronomistId(),
           }),
         ),
       );
   }
 
-  publish(id: number, _sectorId?: number): Observable<Recommendation> {
+  publish(id: number, sectorId?: number): Observable<Recommendation> {
     return this.http
       .patch<RecommendationBackendDto>(`${this.api}/recommendations/${id}/publication`, {})
       .pipe(
         map((dto) =>
           recommendationFromBackend(dto, {
-            sectorId: 0,
+            sectorId: sectorId && sectorId > 0 ? sectorId : null,
             agronomistId: this.currentAgronomistId(),
           }),
         ),

@@ -1,10 +1,16 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
-import { environment } from '../../../../../environments/environment';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { TranslationService } from '../../../../i18n/translation.service';
 import { AgronomicRecommendationStore } from '../../../application/agronomic-recommendation.store';
 import { RecommendationScope } from '../../../domain/model/recommendation.entity';
+import {
+  AgronomistOperationsApiService,
+  AgronomistPlantationDto,
+} from '../../../../field-technical-management/infrastructure/agronomist-operations-api.service';
+import { AuthService } from '../../../../shared/infrastructure/auth.service';
+import { IotDeviceContextService } from '../../../../features/iot-device-management/infrastructure/iot-device-context.service';
 
 @Component({
   selector: 'app-recommendation-list',
@@ -14,8 +20,23 @@ import { RecommendationScope } from '../../../domain/model/recommendation.entity
 export class RecommendationListComponent implements OnInit {
   readonly store = inject(AgronomicRecommendationStore);
   private readonly t = inject(TranslationService);
+  private readonly operationsApi = inject(AgronomistOperationsApiService, { optional: true });
+  private readonly auth = inject(AuthService, { optional: true });
+  private readonly iotContext = inject(IotDeviceContextService, { optional: true });
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
-  readonly sectorId = 0;
+  readonly plantations = signal<AgronomistPlantationDto[]>([]);
+  readonly selectedPlantationId = signal(0);
+  readonly selectedSectorId = signal(0);
+
+  readonly sectors = computed(() => {
+    const p = this.plantations().find((x) => x.id === this.selectedPlantationId());
+    return p?.sectors ?? [];
+  });
+
+  get sectorId(): number {
+    return this.selectedSectorId();
+  }
 
   /** Workflow tab: inbox (non-published) vs published. */
   readonly activeTab = signal<'pending' | 'published'>('pending');
@@ -80,9 +101,18 @@ export class RecommendationListComponent implements OnInit {
   }
 
   get contextLabel(): string {
-    return this.activeScope() === 'general'
-      ? this.t.translate('rec.list.context.general')
-      : this.t.translate('rec.list.context.sector').replace('{{id}}', String(this.sectorId));
+    if (this.activeScope() === 'general') {
+      return this.t.translate('rec.list.context.general');
+    }
+    const plantation = this.plantations().find((p) => p.id === this.selectedPlantationId());
+    const sector = this.sectors().find((s) => s.id === this.selectedSectorId());
+    const base = this.t
+      .translate('rec.list.context.sector')
+      .replace('{{id}}', String(this.selectedSectorId()));
+    if (plantation && sector) {
+      return `${plantation.name} · ${sector.name} (${base})`;
+    }
+    return base;
   }
 
   get newButtonLabel(): string {
@@ -158,6 +188,91 @@ export class RecommendationListComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const requestedSector = Number(this.route?.snapshot.queryParamMap.get('sectorId') || 0);
+    const requestedPlantation = Number(this.route?.snapshot.queryParamMap.get('plantationId') || 0);
+    const preferredSector = requestedSector || this.store.listSectorId() || 0;
+    const agronomistId = Number(this.auth?.currentUser?.id ?? 0);
+
+    if (this.operationsApi && agronomistId > 0) {
+      this.operationsApi
+        .listAffiliatedPlantations(agronomistId)
+        .pipe(catchError(() => of([] as AgronomistPlantationDto[])))
+        .subscribe((rows) => {
+          this.plantations.set(rows);
+          if (rows.length > 0) {
+            this.applyInitialSelection(rows, requestedPlantation, preferredSector);
+            this.load();
+            return;
+          }
+          this.resolveFromIotFallback(preferredSector);
+        });
+      return;
+    }
+
+    this.resolveFromIotFallback(preferredSector);
+  }
+
+  private applyInitialSelection(
+    rows: AgronomistPlantationDto[],
+    requestedPlantation: number,
+    preferredSector: number,
+  ): void {
+    if (preferredSector > 0) {
+      const ownerPlantation = rows.find((p) => (p.sectors ?? []).some((s) => s.id === preferredSector));
+      if (ownerPlantation) {
+        this.selectedPlantationId.set(ownerPlantation.id);
+        this.selectedSectorId.set(preferredSector);
+        return;
+      }
+    }
+
+    const activeIot = this.iotContext?.availableContexts().find((c) => c.sectorId > 0);
+    if (activeIot) {
+      const ownerPlantation = rows.find((p) => (p.sectors ?? []).some((s) => s.id === activeIot.sectorId));
+      if (ownerPlantation) {
+        this.selectedPlantationId.set(ownerPlantation.id);
+        this.selectedSectorId.set(activeIot.sectorId);
+        return;
+      }
+    }
+
+    const plantation =
+      rows.find((p) => p.id === requestedPlantation && (p.sectors?.length ?? 0) > 0) ??
+      rows.find((p) => (p.sectors?.length ?? 0) > 0) ??
+      rows[0];
+    this.selectedPlantationId.set(plantation.id);
+    this.selectedSectorId.set(plantation.sectors?.[0]?.id ?? 0);
+  }
+
+  private resolveFromIotFallback(preferredSector: number): void {
+    if (preferredSector > 0) {
+      this.selectedSectorId.set(preferredSector);
+      this.load();
+      return;
+    }
+    if (this.iotContext) {
+      this.iotContext
+        .resolve()
+        .pipe(catchError(() => of(null)))
+        .subscribe((ctx) => {
+          this.selectedSectorId.set(ctx?.sectorId ?? 0);
+          this.load();
+        });
+      return;
+    }
+    this.load();
+  }
+
+  onPlantationChange(plantationId: number): void {
+    const id = Number(plantationId) || 0;
+    this.selectedPlantationId.set(id);
+    const firstSector = this.sectors()[0];
+    this.selectedSectorId.set(firstSector?.id ?? 0);
+    this.load();
+  }
+
+  onSectorChange(sectorId: number): void {
+    this.selectedSectorId.set(Number(sectorId) || 0);
     this.load();
   }
 
@@ -178,7 +293,7 @@ export class RecommendationListComponent implements OnInit {
   private load(): void {
     this.store.loadRecommendations({
       scope: this.activeScope(),
-      sectorId: this.sectorId,
+      sectorId: this.selectedSectorId(),
       size: 50,
     });
   }

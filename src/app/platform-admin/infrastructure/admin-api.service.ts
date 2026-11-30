@@ -1,6 +1,16 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, map, switchMap } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  from,
+  map,
+  mergeMap,
+  switchMap,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PlanType, PlatformUserRole } from '../../shared/domain/platform-contracts';
 
@@ -11,6 +21,38 @@ export interface AdminUserDto {
   fullName: string;
   role: string;
   status?: string;
+}
+
+export interface AdminGatewayDto {
+  mac: string;
+  isConnected: boolean;
+  status: string;
+}
+
+export interface AdminGatewayDeviceDto {
+  deviceMac: string;
+  ownerUserId: number;
+  plantationId: number;
+  sectorId: number;
+  isProvisioned: boolean;
+  isActive: boolean;
+}
+
+export interface AdminGatewayDevicesDto {
+  gatewayMac: string;
+  devices: AdminGatewayDeviceDto[];
+}
+
+export interface AdminSensorReadingDto {
+  edgeDeviceMacAddress: string;
+  iotDeviceMacAddress: string;
+  sensorType: string;
+  value: number;
+  unit?: string | null;
+  measuredAt: string;
+  ownerUserId?: number;
+  plantationId?: number;
+  sectorId?: number;
 }
 
 export interface UserDeletionOperationDto {
@@ -58,6 +100,7 @@ export interface AdminPlantationDto {
   ownerId?: number;
   palmGrowerId?: number;
   address?: string;
+  coordinates?: string | null;
   estimatedSensors?: number;
   installationMessage?: string;
 }
@@ -121,17 +164,13 @@ export class AdminApiService {
 
   listGrowers(): Observable<AdminUserDto[]> {
     return this.listUsers().pipe(
-      map((rows) =>
-        rows.filter((u) => (u.role || '').toLowerCase().includes('grower')),
-      ),
+      map((rows) => rows.filter((u) => (u.role || '').toLowerCase().includes('grower'))),
     );
   }
 
   listAgronomists(): Observable<AdminUserDto[]> {
     return this.listUsers().pipe(
-      map((rows) =>
-        rows.filter((u) => (u.role || '').toLowerCase().includes('agronom')),
-      ),
+      map((rows) => rows.filter((u) => (u.role || '').toLowerCase().includes('agronom'))),
     );
   }
 
@@ -149,8 +188,15 @@ export class AdminApiService {
     );
   }
 
+  getUser(userId: number): Observable<AdminUserDto> {
+    return this.http.get<AdminUserDto>(`${this.base}/admin/users/${userId}`);
+  }
+
   // ── Subscriptions ──────────────────────────────────────
-  createSubscription(userId: number, planType: PlanType | string): Observable<AdminSubscriptionDto> {
+  createSubscription(
+    userId: number,
+    planType: PlanType | string,
+  ): Observable<AdminSubscriptionDto> {
     return this.http.post<AdminSubscriptionDto>(`${this.base}/admin/subscriptions`, {
       userId,
       planType,
@@ -161,12 +207,40 @@ export class AdminApiService {
     return this.http
       .get<AdminSubscriptionStatusDto>(`${this.base}/admin/subscriptions/users/${userId}`)
       .pipe(
-        map((subscription) => ({
-          ...subscription,
-          userId: subscription.userId ?? userId,
-          status: subscription.status ?? 'Inactive',
-        })),
+        map((subscription) => {
+          if (
+            !subscription ||
+            typeof subscription.status !== 'string' ||
+            !subscription.status.trim()
+          ) {
+            throw new Error('Subscription status is missing');
+          }
+          return { ...subscription, userId: subscription.userId ?? userId };
+        }),
       );
+  }
+
+  listSubscriptionsForUsers(users: AdminUserDto[]): Observable<AdminSubscriptionDto[]> {
+    return from(users).pipe(
+      mergeMap(
+        (user) =>
+          this.getSubscriptionForUser(user.id).pipe(
+            map((subscription) => {
+              if (subscription.userId !== user.id) {
+                throw new Error('Subscription user ID does not match the requested user');
+              }
+              return subscription;
+            }),
+            catchError((error: unknown) =>
+              error instanceof HttpErrorResponse && error.status === 404
+                ? EMPTY
+                : throwError(() => error),
+            ),
+          ),
+        6,
+      ),
+      toArray(),
+    );
   }
 
   processPayment(userId: number, amount: number): Observable<unknown> {
@@ -188,6 +262,10 @@ export class AdminApiService {
       .pipe(map((rows) => rows ?? []));
   }
 
+  cancelSubscription(userId: number): Observable<unknown> {
+    return this.http.post(`${this.base}/admin/subscriptions/cancel`, { userId });
+  }
+
   // ── Plantations ────────────────────────────────────────
   listPlantations(): Observable<AdminPlantationDto[]> {
     return this.http
@@ -197,6 +275,18 @@ export class AdminApiService {
 
   getPlantation(id: number): Observable<AdminPlantationDetailDto> {
     return this.http.get<AdminPlantationDetailDto>(`${this.base}/admin/plantations/${id}`);
+  }
+
+  updatePlantation(
+    id: number,
+    body: {
+      name: string;
+      hectares: number;
+      address: string;
+      coordinates: string | null;
+    },
+  ): Observable<AdminPlantationDto> {
+    return this.http.patch<AdminPlantationDto>(`${this.base}/plantations/${id}`, body);
   }
 
   /** Create an administrator-designated plantation owned by the selected PalmGrower. */
@@ -252,6 +342,55 @@ export class AdminApiService {
       `${this.base}/admin/edge-gateways/${encodeURIComponent(gatewayMac)}/iot-devices`,
       body,
     );
+  }
+
+  listAdminGateways(): Observable<AdminGatewayDto[]> {
+    return this.http
+      .get<AdminGatewayDto[]>(`${this.base}/admin/edge-gateways`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  getAdminGatewayDevices(gatewayMac: string): Observable<AdminGatewayDevicesDto> {
+    return this.http.get<AdminGatewayDevicesDto>(
+      `${this.base}/admin/edge-gateways/${encodeURIComponent(gatewayMac)}/devices`,
+    );
+  }
+
+  deleteGateway(gatewayMac: string): Observable<unknown> {
+    return this.http.delete(
+      `${this.base}/admin/edge-gateways?mac=${encodeURIComponent(gatewayMac)}`,
+    );
+  }
+
+  provisionIotDevice(iotMac: string): Observable<unknown> {
+    return this.http.post(
+      `${this.base}/admin/iot-devices/${encodeURIComponent(iotMac)}/provision`,
+      {},
+    );
+  }
+
+  revokeIotDevice(iotMac: string): Observable<unknown> {
+    return this.http.post(
+      `${this.base}/admin/iot-devices/${encodeURIComponent(iotMac)}/revoke`,
+      {},
+    );
+  }
+
+  listAdminDeviceReadings(
+    deviceMac: string,
+    params: { from?: string; to?: string; page?: number; size?: number } = {},
+  ): Observable<AdminSensorReadingDto[]> {
+    const query = new URLSearchParams();
+    if (params.from) query.set('from', params.from);
+    if (params.to) query.set('to', params.to);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return this.http
+      .get<AdminSensorReadingDto[]>(
+        `${this.base}/devices/${encodeURIComponent(deviceMac)}/sensor-readings${suffix}`,
+      )
+      .pipe(map((rows) => rows ?? []));
   }
 
   // ── Affiliations (admin designates agronomist ↔ plantation) ──

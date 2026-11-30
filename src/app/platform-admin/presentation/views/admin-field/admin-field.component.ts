@@ -1,27 +1,55 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { of } from 'rxjs';
-import { catchError, finalize, map, switchMap } from 'rxjs/operators';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { EMPTY, forkJoin, of, Subject, throwError, timer } from 'rxjs';
+import { catchError, finalize, map, switchMap, tap, throwIfEmpty } from 'rxjs/operators';
 import {
   AdminApiService,
+  AdminGatewayDeviceDto,
+  AdminPlantationDetailDto,
   AdminPlantationDto,
+  AdminSensorReadingDto,
+  AdminSubscriptionDto,
   AdminUserDto,
 } from '../../../infrastructure/admin-api.service';
 import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
 import { TranslationService } from '../../../../i18n/translation.service';
 
+interface AdminFieldDevice extends AdminGatewayDeviceDto {
+  gatewayMac: string;
+  gatewayStatus: string;
+  isConnected: boolean;
+  ownerName: string;
+  ownerUsername: string;
+  plantationName: string;
+  sectorName: string;
+  plantationDetailError: string;
+}
+
+const nonBlank = Validators.pattern(/\S/);
+const positiveInteger = (control: AbstractControl) =>
+  Number.isInteger(control.value) && control.value > 0 ? null : { positiveInteger: true };
+const positiveArea = (control: AbstractControl) =>
+  typeof control.value === 'number' && Number.isFinite(control.value) && control.value >= 0.1
+    ? null : { positiveArea: true };
+
 @Component({
   selector: 'app-admin-field',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './admin-field.component.html',
 })
 export class AdminFieldComponent implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly fb = inject(FormBuilder);
   private readonly t = inject(TranslationService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly plantations = signal<AdminPlantationDto[]>([]);
   readonly growers = signal<AdminUserDto[]>([]);
+  readonly subscriptions = signal<AdminSubscriptionDto[]>([]);
+  readonly devices = signal<AdminFieldDevice[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal('');
@@ -30,20 +58,82 @@ export class AdminFieldComponent implements OnInit {
   /** Raw one-time credentials are kept only in component memory for physical setup. */
   readonly gatewayCloudKey = signal('');
   readonly iotBootstrapKey = signal('');
+  readonly selectedGrowerId = signal<number | null>(null);
+  readonly selectedDevice = signal<AdminFieldDevice | null>(null);
+  readonly readings = signal<AdminSensorReadingDto[]>([]);
+  readonly readingsLoading = signal(false);
+  readonly readingsError = signal('');
+  private readonly readingRequests = new Subject<string>();
+
+  readonly activeGrowers = computed(() => {
+    const activeIds = new Set(this.subscriptions()
+      .filter((subscription) => (subscription.status || '').toLowerCase() === 'active')
+      .map((subscription) => subscription.userId));
+    return this.growers().filter((grower) => activeIds.has(grower.id));
+  });
+
+  readonly availablePlantations = computed(() => {
+    const growerId = this.selectedGrowerId();
+    return this.plantations().filter((plantation) =>
+      growerId === null || (plantation.palmGrowerId ?? plantation.ownerId) === growerId);
+  });
+
+  readonly deviceGroups = computed(() => {
+    const filterId = this.selectedGrowerId();
+    const groups = new Map<number, { ownerId: number; ownerName: string; ownerUsername: string; devices: AdminFieldDevice[] }>();
+    for (const device of this.devices()) {
+      if (filterId !== null && device.ownerUserId !== filterId) continue;
+      let group = groups.get(device.ownerUserId);
+      if (!group) {
+        group = { ownerId: device.ownerUserId, ownerName: device.ownerName, ownerUsername: device.ownerUsername, devices: [] };
+        groups.set(device.ownerUserId, group);
+      }
+      group.devices.push(device);
+    }
+    return Array.from(groups.values());
+  });
 
   form = this.fb.nonNullable.group({
-    plantationName: ['', Validators.required],
-    hectares: [12, [Validators.required, Validators.min(0.1)]],
-    address: ['Pucallpa', Validators.required],
+    plantationName: ['', [Validators.required, nonBlank]],
+    hectares: [12, [Validators.required, positiveArea]],
+    address: ['Pucallpa', [Validators.required, nonBlank]],
     ownerUserId: [0],
-    sectorName: ['Sector Norte', Validators.required],
-    iotMac: ['', Validators.required],
-    gatewayMac: ['', Validators.required],
-    monitoringZoneId: [1, [Validators.required, Validators.min(1)]],
+    sectorName: ['Sector Norte', [Validators.required, nonBlank]],
+    iotMac: ['', [Validators.required, Validators.pattern(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i)]],
+    gatewayMac: ['', [Validators.required, Validators.pattern(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i)]],
+    monitoringZoneId: this.fb.control<number | null>(null, [Validators.required, positiveInteger]),
     existingPlantationId: [0],
   });
 
   ngOnInit(): void {
+    const requestedUserId = Number(this.route.snapshot.queryParamMap.get('userId'));
+    if (Number.isInteger(requestedUserId) && requestedUserId > 0) {
+      this.selectedGrowerId.set(requestedUserId);
+      this.form.patchValue({ ownerUserId: requestedUserId });
+    }
+    this.readingRequests.pipe(
+      switchMap((deviceMac) => deviceMac ? timer(0, 30_000).pipe(
+        tap(() => {
+          this.readingsLoading.set(true);
+          this.readingsError.set('');
+        }),
+        switchMap(() => this.api.listAdminDeviceReadings(deviceMac, { size: 50 }).pipe(
+          catchError((error) => {
+            this.readingsError.set(getApiErrorMessage(error, this.t.translate('admin.field.readingsError')));
+            return of([] as AdminSensorReadingDto[]);
+          }),
+          tap((rows) => {
+            this.readings.set(rows);
+            this.readingsLoading.set(false);
+          }),
+        )),
+      ) : EMPTY),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+    this.form.controls.existingPlantationId.valueChanges.pipe(
+      tap((id) => this.syncPlantationValidators(id)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
     this.reloadPlantations();
   }
 
@@ -105,8 +195,29 @@ export class AdminFieldComponent implements OnInit {
     return this.t.translate(key);
   }
 
+  get provisionHelp(): string {
+    const key = 'admin.field.provisionHelp';
+    const help = this.t.translate(key);
+    return help && help !== key ? help.trim() : '';
+  }
+
   private pushLog(line: string): void {
     this.log.update((rows) => [...rows, line]);
+  }
+
+  private ensureActiveSubscription(ownerUserId: number) {
+    if (!Number.isInteger(ownerUserId) || ownerUserId <= 0) {
+      return throwError(() => new Error(this.t.translate('admin.field.ownerRequired')));
+    }
+    return this.api.getSubscriptionForUser(ownerUserId).pipe(
+      throwIfEmpty(() => new Error(this.t.translate('admin.field.subscriptionInactive'))),
+      switchMap((subscription) => {
+        if ((subscription?.status || '').toLowerCase() !== 'active' || subscription.userId !== ownerUserId) {
+          throw new Error(this.t.translate('admin.field.subscriptionInactive'));
+        }
+        return of(undefined);
+      }),
+    );
   }
 
   copyKey(value: string): void {
@@ -120,39 +231,206 @@ export class AdminFieldComponent implements OnInit {
     this.iotBootstrapKey.set('');
   }
 
-  reloadPlantations(): void {
-    this.loading.set(true);
-    this.api
-      .listPlantations()
-      .pipe(
-        catchError(() => of([] as AdminPlantationDto[])),
-        finalize(() => this.loading.set(false)),
-      )
-      .subscribe((rows) => {
-        this.plantations.set(rows);
-        if (rows[0] && !this.form.controls.existingPlantationId.value) {
-          this.form.patchValue({ existingPlantationId: rows[0].id });
-        }
-      });
+  private syncPlantationValidators(plantationId: number): void {
+    const isNew = plantationId <= 0;
+    const fields = [this.form.controls.plantationName, this.form.controls.address];
+    for (const field of fields) {
+      field.setValidators(isNew ? [Validators.required, nonBlank] : []);
+      field.updateValueAndValidity({ emitEvent: false });
+    }
+    this.form.controls.hectares.setValidators(isNew ? [Validators.required, positiveArea] : []);
+    this.form.controls.hectares.updateValueAndValidity({ emitEvent: false });
+  }
 
-    this.api
-      .listGrowers()
-      .pipe(catchError(() => of([] as AdminUserDto[])))
-      .subscribe((rows) => {
-        this.growers.set(rows);
-        if (rows[0] && !this.form.controls.ownerUserId.value) {
-          this.form.patchValue({ ownerUserId: rows[0].id });
-        }
+  selectGrower(userId: number): void {
+    this.selectedGrowerId.set(userId || null);
+    this.form.patchValue({ ownerUserId: userId || 0, existingPlantationId: 0 });
+    if (userId && this.selectedDevice()?.ownerUserId !== userId) this.closeReadings();
+  }
+
+  selectDevice(device: AdminFieldDevice): void {
+    this.selectedDevice.set(device);
+    this.readings.set([]);
+    this.readingsError.set('');
+    this.readingsLoading.set(false);
+    this.readingRequests.next(device.deviceMac);
+  }
+
+  closeReadings(): void {
+    this.selectedDevice.set(null);
+    this.readings.set([]);
+    this.readingsError.set('');
+    this.readingsLoading.set(false);
+    this.readingRequests.next('');
+  }
+
+  userName(userId: number): string {
+    const user = this.growers().find((grower) => grower.id === userId);
+    return user?.fullName || user?.username || String(userId);
+  }
+
+  provisionDevice(device: AdminFieldDevice): void {
+    const help = this.provisionHelp;
+    if (device.isProvisioned || this.saving() || !help) return;
+    const confirmation = `${this.t.translate('admin.field.provisionConfirm').replace('{{mac}}', device.deviceMac)}\n\n${help}`;
+    if (typeof window !== 'undefined' && !window.confirm(confirmation)) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.ensureActiveSubscription(device.ownerUserId)
+      .pipe(switchMap(() => this.api.provisionIotDevice(device.deviceMac)), finalize(() => {
+        this.saving.set(false);
+        this.reloadPlantations(false);
+      }))
+      .subscribe({
+        next: () => this.success.set(this.t.translate('admin.field.provisionSubmitted')),
+        error: (error) => this.error.set(getApiErrorMessage(error, this.t.translate('admin.field.actionError'))),
+      });
+  }
+
+  revokeDevice(device: AdminFieldDevice): void {
+    if (!device.isActive || this.saving()) return;
+    const confirmation = this.t.translate('admin.field.revokeConfirm').replace('{{mac}}', device.deviceMac);
+    if (typeof window !== 'undefined' && !window.confirm(confirmation)) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.ensureActiveSubscription(device.ownerUserId)
+      .pipe(switchMap(() => this.api.revokeIotDevice(device.deviceMac)), finalize(() => {
+        this.saving.set(false);
+        this.reloadPlantations(false);
+      }))
+      .subscribe({
+        next: () => this.success.set(this.t.translate('admin.field.revokeSubmitted')),
+        error: (error) => this.error.set(getApiErrorMessage(error, this.t.translate('admin.field.actionError'))),
+      });
+  }
+
+  deleteGateway(device: AdminFieldDevice): void {
+    const confirmation = this.t.translate('admin.field.deleteGatewayConfirm').replace('{{mac}}', device.gatewayMac);
+    if (this.saving() || (typeof window !== 'undefined' && !window.confirm(confirmation))) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.success.set('');
+    this.ensureActiveSubscription(device.ownerUserId)
+      .pipe(switchMap(() => this.api.deleteGateway(device.gatewayMac)), finalize(() => {
+        this.saving.set(false);
+        this.reloadPlantations(false);
+      }))
+      .subscribe({
+        next: () => this.success.set(this.t.translate('admin.field.gatewayDeleted')),
+        error: (error) => this.error.set(getApiErrorMessage(error, this.t.translate('admin.field.actionError'))),
+      });
+  }
+
+  reloadPlantations(clearError = true): void {
+    this.loading.set(true);
+    if (clearError) this.error.set('');
+    forkJoin({
+      plantations: this.api.listPlantations(),
+      growersAndSubscriptions: this.api.listGrowers().pipe(
+        switchMap((growers) => this.api.listSubscriptionsForUsers(growers).pipe(
+          map((subscriptions) => ({ growers, subscriptions })),
+        )),
+      ),
+      gateways: this.api.listAdminGateways(),
+    })
+      .pipe(switchMap((data) => {
+        const { growers, subscriptions } = data.growersAndSubscriptions;
+        const devices$ = data.gateways.length
+          ? forkJoin(data.gateways.map((gateway) => this.api.getAdminGatewayDevices(gateway.mac).pipe(
+            map((result) => (result.devices || []).map((device) => {
+              const owner = growers.find((grower) => grower.id === device.ownerUserId);
+              return {
+                ...device,
+                gatewayMac: gateway.mac,
+                gatewayStatus: gateway.status,
+                isConnected: gateway.isConnected,
+                ownerName: owner?.fullName || owner?.username || String(device.ownerUserId),
+                ownerUsername: owner?.username || '',
+                plantationName: '',
+                sectorName: '',
+                plantationDetailError: '',
+              } satisfies AdminFieldDevice;
+            })),
+          )))
+          : of([]);
+        return devices$.pipe(switchMap((groups) => {
+          const devices = groups.flat();
+          const plantationIds = [...new Set(devices.map((device) => device.plantationId))];
+          const details$ = plantationIds.length ? forkJoin(plantationIds.map((id) =>
+            this.api.getPlantation(id).pipe(
+              throwIfEmpty(() => new Error(this.t.translate('admin.field.inventoryError'))),
+              map((detail) => {
+                if (!detail || detail.id !== id) throw new Error(this.t.translate('admin.field.inventoryError'));
+                return { id, detail, error: '' };
+              }),
+              catchError((error) => of({ id, detail: null as AdminPlantationDetailDto | null,
+                error: getApiErrorMessage(error, this.t.translate('admin.field.inventoryError')) })),
+            ),
+          )) : of([]);
+          return details$.pipe(map((details) => {
+            const detailsById = new Map(details.map((item) => [item.id, item]));
+            return {
+              plantations: data.plantations, growers, subscriptions,
+              devices: devices.map((device) => {
+                const result = detailsById.get(device.plantationId);
+                const sector = result?.detail?.sectors?.find((item) => item.id === device.sectorId);
+                return { ...device, plantationName: result?.detail?.name?.trim() || '',
+                  sectorName: sector?.name?.trim() || sector?.sectorName?.trim() || '',
+                  plantationDetailError: result?.error || '' };
+              }),
+            };
+          }));
+        }));
+      }), finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: ({ plantations, growers, subscriptions, devices }) => {
+          const currentPlantationId = this.form.controls.existingPlantationId.value;
+          const previousPlantation = this.plantations().find((plantation) => plantation.id === currentPlantationId);
+          this.plantations.set(plantations);
+          this.growers.set(growers);
+          this.subscriptions.set(subscriptions);
+          this.devices.set(devices);
+          const currentDevice = this.selectedDevice();
+          if (currentDevice) {
+            const refreshedDevice = devices.find((device) => device.deviceMac === currentDevice.deviceMac);
+            if (refreshedDevice && refreshedDevice.ownerUserId === currentDevice.ownerUserId) this.selectedDevice.set(refreshedDevice);
+            else this.closeReadings();
+          }
+          const currentPlantation = this.availablePlantations().find((plantation) => plantation.id === currentPlantationId);
+          const previousOwner = previousPlantation?.palmGrowerId ?? previousPlantation?.ownerId;
+          const currentOwner = currentPlantation?.palmGrowerId ?? currentPlantation?.ownerId;
+          if (currentPlantationId && (!currentPlantation || previousOwner !== currentOwner)) {
+            this.form.patchValue({ existingPlantationId: 0 });
+          }
+        },
+        error: (error) => {
+          if (!this.error()) this.error.set(getApiErrorMessage(error, this.t.translate('admin.field.inventoryError')));
+        },
       });
   }
 
   runSetup(): void {
+    if (this.saving()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const v = this.form.getRawValue();
+    const selectedGrowerId = this.selectedGrowerId();
+    const selectedPlantation = v.existingPlantationId > 0
+      ? this.availablePlantations().find((plantation) => plantation.id === v.existingPlantationId)
+      : undefined;
+    if (v.existingPlantationId > 0 && !selectedPlantation) {
+      this.error.set(this.t.translate('admin.field.error'));
+      return;
+    }
     if (v.existingPlantationId <= 0 && !v.ownerUserId) {
+      this.error.set(this.t.translate('admin.field.ownerRequired'));
+      return;
+    }
+    if (v.existingPlantationId <= 0 && selectedGrowerId !== null && v.ownerUserId !== selectedGrowerId) {
       this.error.set(this.t.translate('admin.field.ownerRequired'));
       return;
     }
@@ -163,54 +441,50 @@ export class AdminFieldComponent implements OnInit {
     this.gatewayCloudKey.set('');
     this.iotBootstrapKey.set('');
 
-    const ensurePlantation$ =
-      v.existingPlantationId > 0
-        ? of(
-            this.plantations().find((p) => p.id === v.existingPlantationId) ||
-              ({ id: v.existingPlantationId } as AdminPlantationDto),
-          ).pipe(
-            switchMap((p) => {
-              this.pushLog(
-                this.t
-                  .translate('admin.field.log.reusePlantation')
-                  .replace('{{id}}', String(p.id)),
-              );
-              return of(p);
+    const ensurePlantation$ = v.existingPlantationId > 0
+      ? this.api.getPlantation(v.existingPlantationId).pipe(
+        switchMap((plantation) => {
+          const ownerUserId = plantation.palmGrowerId ?? plantation.ownerId ?? 0;
+          if (!ownerUserId) throw new Error(this.t.translate('admin.field.ownerRequired'));
+          const listedOwner = selectedPlantation?.palmGrowerId ?? selectedPlantation?.ownerId;
+          if (plantation.id !== selectedPlantation?.id || (listedOwner != null && ownerUserId !== listedOwner)
+            || (selectedGrowerId !== null && ownerUserId !== selectedGrowerId)) {
+            throw new Error(this.t.translate('admin.field.error'));
+          }
+          return this.ensureActiveSubscription(ownerUserId).pipe(
+            map(() => {
+              this.pushLog(this.t.translate('admin.field.log.reusePlantation').replace('{{id}}', String(plantation.id)));
+              return plantation;
             }),
-          )
-        : this.api
-            .createPlantation({
-              name: v.plantationName.trim(),
-              hectares: v.hectares,
-              address: v.address.trim(),
-              palmGrowerId: Number(v.ownerUserId),
-            })
-            .pipe(
-              switchMap((p) => {
-                this.pushLog(
-                  this.t
-                    .translate('admin.field.log.createdPlantation')
-                    .replace('{{id}}', String(p.id)),
-                );
-                return of(p);
-              }),
-            );
+          );
+        }),
+      )
+      : this.ensureActiveSubscription(Number(v.ownerUserId)).pipe(
+        switchMap(() => this.api.createPlantation({
+          name: v.plantationName.trim(),
+          hectares: v.hectares,
+          address: v.address.trim(),
+          palmGrowerId: Number(v.ownerUserId),
+        })),
+        map((plantation) => {
+          if ((plantation.palmGrowerId ?? plantation.ownerId) !== Number(v.ownerUserId)) {
+            throw new Error(this.t.translate('admin.field.ownerRequired'));
+          }
+          this.pushLog(this.t.translate('admin.field.log.createdPlantation').replace('{{id}}', String(plantation.id)));
+          return plantation;
+        }),
+      );
 
     ensurePlantation$
       .pipe(
         switchMap((plantation) => {
           const plantationId = plantation.id;
-          const ownerUserId = plantation.palmGrowerId || plantation.ownerId || Number(v.ownerUserId);
+          const ownerUserId = plantation.palmGrowerId ?? plantation.ownerId ?? 0;
           if (!ownerUserId) {
             throw new Error(this.t.translate('admin.field.ownerRequired'));
           }
-          return this.api.getSubscriptionForUser(ownerUserId).pipe(
-            switchMap((subscription) => {
-              if (subscription.status.toLowerCase() !== 'active') {
-                throw new Error(
-                  this.t.translate('admin.field.subscriptionInactive'),
-                );
-              }
+          return this.ensureActiveSubscription(ownerUserId).pipe(
+            switchMap(() => {
               return this.api
                 .assignSector(plantationId, {
                   // The sector exists independently; the IoT is linked in DeviceService.
@@ -218,54 +492,54 @@ export class AdminFieldComponent implements OnInit {
                   sectorName: v.sectorName.trim(),
                 })
                 .pipe(
-              catchError((e) => {
-                this.pushLog(
-                  `${this.t.translate('admin.field.log.sectorSkip')} ${getApiErrorMessage(e, '')}`.trim(),
-                );
-                throw e;
-              }),
-              switchMap((sector) => {
-                if (!sector.id) {
-                  throw new Error('The sector registration did not return a sector id.');
-                }
-                this.pushLog(this.t.translate('admin.field.log.sectorOk'));
-                return this.api
-                  .registerEdgeGateway(v.gatewayMac.trim(), ownerUserId, v.monitoringZoneId)
-                  .pipe(
                   catchError((e) => {
                     this.pushLog(
-                      `${this.t.translate('admin.field.log.gatewaySkip')} ${getApiErrorMessage(e, '')}`.trim(),
+                      `${this.t.translate('admin.field.log.sectorSkip')} ${getApiErrorMessage(e, '')}`.trim(),
                     );
                     throw e;
                   }),
-                    map((gateway) => {
-                      this.gatewayCloudKey.set(gateway.cloudKey);
-                      this.pushLog(this.t.translate('admin.field.log.gatewayOk'));
-                      return { plantationId, ownerUserId, sectorId: sector.id };
-                    }),
-                  );
-              }),
-              switchMap((context) => {
-                return this.api
-                  .registerIotDevice(v.gatewayMac.trim(), {
-                    iotMac: v.iotMac.trim(),
-                    ownerUserId: context.ownerUserId,
-                    plantationId: context.plantationId,
-                    sectorId: context.sectorId,
-                  })
-                  .pipe(
-                    catchError((e) => {
-                      this.pushLog(
-                        `${this.t.translate('admin.field.log.iotSkip')} ${getApiErrorMessage(e, '')}`.trim(),
+                  switchMap((sector) => {
+                    if (!sector.id) {
+                      throw new Error('The sector registration did not return a sector id.');
+                    }
+                    this.pushLog(this.t.translate('admin.field.log.sectorOk'));
+                    return this.api
+                      .registerEdgeGateway(v.gatewayMac.trim(), ownerUserId, Number(v.monitoringZoneId))
+                      .pipe(
+                        catchError((e) => {
+                          this.pushLog(
+                            `${this.t.translate('admin.field.log.gatewaySkip')} ${getApiErrorMessage(e, '')}`.trim(),
+                          );
+                          throw e;
+                        }),
+                        map((gateway) => {
+                          this.gatewayCloudKey.set(gateway.cloudKey);
+                          this.pushLog(this.t.translate('admin.field.log.gatewayOk'));
+                          return { plantationId, ownerUserId, sectorId: sector.id };
+                        }),
                       );
-                      throw e;
-                    }),
-                    map((iot) => {
-                      this.iotBootstrapKey.set(iot.bootstrapKey);
-                      this.pushLog(this.t.translate('admin.field.log.iotOk'));
-                      return context.plantationId;
-                    }),
-                  );
+                  }),
+                  switchMap((context) => {
+                    return this.api
+                      .registerIotDevice(v.gatewayMac.trim(), {
+                        iotMac: v.iotMac.trim(),
+                        ownerUserId: context.ownerUserId,
+                        plantationId: context.plantationId,
+                        sectorId: context.sectorId,
+                      })
+                      .pipe(
+                        catchError((e) => {
+                          this.pushLog(
+                            `${this.t.translate('admin.field.log.iotSkip')} ${getApiErrorMessage(e, '')}`.trim(),
+                          );
+                          throw e;
+                        }),
+                        map((iot) => {
+                          this.iotBootstrapKey.set(iot.bootstrapKey);
+                          this.pushLog(this.t.translate('admin.field.log.iotOk'));
+                          return context.plantationId;
+                        }),
+                      );
                   }),
                 );
             }),
@@ -273,7 +547,7 @@ export class AdminFieldComponent implements OnInit {
         }),
         finalize(() => {
           this.saving.set(false);
-          this.reloadPlantations();
+          this.reloadPlantations(false);
         }),
       )
       .subscribe({

@@ -158,6 +158,22 @@ export class DashboardComponent implements OnInit {
     return this.t.translate('dashboard.quick.interventionsHint');
   }
 
+  get aiBadgeLabel(): string {
+    return this.t.translate('dashboard.ai.badge');
+  }
+  get aiHeading(): string {
+    return this.t.translate('dashboard.ai.heading');
+  }
+  get aiSubtitle(): string {
+    return this.t.translate('dashboard.ai.subtitle');
+  }
+  get aiDiagnosisBtn(): string {
+    return this.t.translate('dashboard.ai.diagnosisBtn');
+  }
+  get aiReportDraftBtn(): string {
+    return this.t.translate('dashboard.ai.reportDraftBtn');
+  }
+
   statusLabel(status: string): string {
     if (status === 'pending_review') return this.t.translate('dashboard.recStatus.pending');
     if (status === 'approved') return this.t.translate('dashboard.recStatus.approved');
@@ -186,5 +202,13 @@ export class DashboardComponent implements OnInit {
 
   navigateToInterventions(): void {
     this.router.navigate(['/intervenciones']);
+  }
+
+  navigateToAiDiagnosis(): void {
+    this.router.navigate(['/asistente-ia'], { queryParams: { tab: 'diagnosis' } });
+  }
+
+  navigateToAiReportDraft(): void {
+    this.router.navigate(['/asistente-ia'], { queryParams: { tab: 'report-draft' } });
   }
 }

@@ -14,6 +14,7 @@
     "alerts": "Alerts",
     "recommendations": "Recommendations",
     "reports": "Reports",
+    "aiAssistant": "AI Assistant",
     "inspections": "Inspections",
     "operationsCenter": "Operations center",
     "mySubscription": "My subscription",
@@ -671,6 +672,13 @@
       "interventions": "Interventions",
       "interventionsHint": "Field records for the sector"
     },
+    "ai": {
+      "badge": "Agentic AI · Read-only",
+      "heading": "Agronomic AI Assistant",
+      "subtitle": "Generate sensor diagnostics with MiniMax-M3.1-Flash and visit report drafts with verifiable citations and soil moisture corroboration.",
+      "diagnosisBtn": "Diagnose sector sensors",
+      "reportDraftBtn": "Visit report draft"
+    },
     "pendingQueue": "Review queue",
     "interventions": "Sector interventions",
     "emptyPending": "No pending recommendations in this sector.",
@@ -927,6 +935,18 @@
       },
       "error": {
         "invalid": "Invalid recommendation."
+      },
+      "ai": {
+        "explainBtn": "Explain in plain language (AI)",
+        "explaining": "Generating AI explanation...",
+        "badge": "AI-generated explanation · Read-only",
+        "what": "What was recommended?",
+        "why": "Why does it matter?",
+        "unclear": "Points to confirm in the field",
+        "questions": "Suggested questions for your agronomist",
+        "sources": "Sources consulted",
+        "limitations": "Limitations",
+        "error": "Could not generate AI explanation right now. Please try again later."
       }
     },
     "form": {
@@ -1587,6 +1607,68 @@
     "reports": {
       "title": "Technical reports",
       "subtitle": "Draft, edit, and publish technical reports by sector for your growers."
+    }
+  },
+  "ai": {
+    "backDashboard": "Back to dashboard",
+    "badge": "Agentic AI · MiniMax-M3.1-Flash · Human-in-the-Loop",
+    "heading": "Agronomic AI Assistant",
+    "subtitle": "Read-only agentic support tools: analyze sector IoT readings and draft visit reports with verifiable citations.",
+    "tab": {
+      "diagnosis": "Sensor diagnosis",
+      "reportDraft": "Visit report draft"
+    },
+    "metric": {
+      "temperature": "Temperature",
+      "humidity": "Relative humidity",
+      "soilMoisture": "Soil moisture",
+      "light": "Luminosity",
+      "ph": "Soil pH"
+    },
+    "diagnosis": {
+      "title": "AI sector sensor diagnosis",
+      "subtitle": "Summarizes statistical metrics from real IoT readings and produces a technical diagnosis ready for human review.",
+      "window": {
+        "last50": "Last 50 readings",
+        "6h": "Last 6 hours",
+        "24h": "Last 24 hours",
+        "72h": "Last 72 hours"
+      },
+      "runBtn": "Analyze with AI",
+      "running": "Analyzing...",
+      "loadingHint": "Fetching IoT readings and generating diagnosis with MiniMax-M3.1-Flash...",
+      "noContext": "No active IoT device or sector is available to diagnose.",
+      "noReadings": "No valid readings were found in the selected window.",
+      "error": "The AI diagnosis service is currently unavailable.",
+      "missingVars": "Variables with no readings in this window",
+      "resultBadge": "AI Diagnosis · Read-only",
+      "samplesAnalyzed": "readings analyzed",
+      "hitlNote": "Human-in-the-Loop: review, adjust, and validate before saving the recommendation.",
+      "createRecBtn": "Create recommendation from this diagnosis",
+      "prefillTitle": "Recommendation based on AI diagnosis — Sector #{{sectorId}}"
+    },
+    "draft": {
+      "title": "AI visit report draft",
+      "subtitle": "Consolidates observations recorded during a completed visit with verifiable citations and automatic soil moisture corroboration.",
+      "generateBtn": "Generate AI draft",
+      "generating": "Generating draft...",
+      "loadingHint": "Corroborating field observations and soil moisture readings with AI...",
+      "emptyVisits": "No completed visits available. Complete a visit with observations in /visitas to generate an AI draft.",
+      "visitsError": "Could not load completed visits.",
+      "error": "Could not generate the AI report draft.",
+      "readonlyBadge": "AI Draft · Read-only",
+      "copyBtn": "Copy draft",
+      "copied": "Copied",
+      "findings": "Findings with citations",
+      "soilMoisture": "Soil moisture sensor corroboration",
+      "before": "Median before",
+      "after": "Median after",
+      "threshold": "Configured threshold",
+      "nextCheck": "Next check",
+      "interpretation": "Interpretation",
+      "outstandingChecks": "Outstanding checks",
+      "sources": "Cited sources",
+      "limitations": "Limitations and scope"
     }
   }
 }

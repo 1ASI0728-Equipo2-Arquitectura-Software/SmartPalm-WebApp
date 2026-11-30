@@ -14,6 +14,7 @@
     "alerts": "Alertas",
     "recommendations": "Recomendaciones",
     "reports": "Reportes",
+    "aiAssistant": "Asistente IA",
     "inspections": "Inspecciones",
     "operationsCenter": "Centro de operaciones",
     "devices": "Dispositivos",
@@ -671,6 +672,13 @@
       "interventions": "Intervenciones",
       "interventionsHint": "Registro de campo del sector"
     },
+    "ai": {
+      "badge": "IA Agéntica · Solo lectura",
+      "heading": "Asistente IA Agronómico",
+      "subtitle": "Genera diagnósticos de sensores con MiniMax-M3.1-Flash y borradores de informe de visita con citas verificables y corroboración de humedad.",
+      "diagnosisBtn": "Diagnosticar sensores del sector",
+      "reportDraftBtn": "Borrador de informe de visita"
+    },
     "pendingQueue": "Cola de revisión",
     "interventions": "Intervenciones del sector",
     "emptyPending": "No hay recomendaciones pendientes en este sector.",
@@ -927,6 +935,18 @@
       },
       "error": {
         "invalid": "Recomendación no válida."
+      },
+      "ai": {
+        "explainBtn": "Explicar en lenguaje sencillo (IA)",
+        "explaining": "Generando explicación IA...",
+        "badge": "Explicación generada por IA · Solo lectura",
+        "what": "¿Qué se recomendó?",
+        "why": "¿Por qué es importante?",
+        "unclear": "Aspectos por confirmar en campo",
+        "questions": "Preguntas sugeridas para tu agrónomo",
+        "sources": "Fuentes consultadas",
+        "limitations": "Limitaciones",
+        "error": "No se pudo generar la explicación con IA. Inténtalo más tarde."
       }
     },
     "form": {
@@ -1587,6 +1607,68 @@
     "reports": {
       "title": "Reportes técnicos",
       "subtitle": "Redacta, edita borradores y publica reportes técnicos por sector para tus productores."
+    }
+  },
+  "ai": {
+    "backDashboard": "Volver al panel de control",
+    "badge": "IA Agéntica · MiniMax-M3.1-Flash · Human-in-the-Loop",
+    "heading": "Asistente IA Agronómico",
+    "subtitle": "Herramientas de soporte agéntico de solo lectura: analiza lecturas IoT del sector y redacta borradores de informe de visita con citas verificables.",
+    "tab": {
+      "diagnosis": "Diagnóstico de sensores",
+      "reportDraft": "Borrador de visita"
+    },
+    "metric": {
+      "temperature": "Temperatura",
+      "humidity": "Humedad relativa",
+      "soilMoisture": "Humedad de suelo",
+      "light": "Luminosidad",
+      "ph": "pH del suelo"
+    },
+    "diagnosis": {
+      "title": "Diagnóstico IA de sensores del sector",
+      "subtitle": "Resume métricas estadísticas de las lecturas IoT reales y genera un diagnóstico técnico listo para revisión humana.",
+      "window": {
+        "last50": "Últimas 50 lecturas",
+        "6h": "Últimas 6 horas",
+        "24h": "Últimas 24 horas",
+        "72h": "Últimas 72 horas"
+      },
+      "runBtn": "Analizar con IA",
+      "running": "Analizando...",
+      "loadingHint": "Consultando lecturas IoT y generando diagnóstico con MiniMax-M3.1-Flash...",
+      "noContext": "No hay un dispositivo IoT o sector activo disponible para diagnosticar.",
+      "noReadings": "No se encontraron lecturas válidas en la ventana seleccionada.",
+      "error": "El servicio de diagnóstico IA no está disponible en este momento.",
+      "missingVars": "Variables sin lecturas en esta ventana",
+      "resultBadge": "Diagnóstico IA · Solo lectura",
+      "samplesAnalyzed": "lecturas analizadas",
+      "hitlNote": "Human-in-the-Loop: revisa, ajusta y valida antes de guardar la recomendación.",
+      "createRecBtn": "Crear recomendación con este diagnóstico",
+      "prefillTitle": "Recomendación basada en diagnóstico IA — Sector #{{sectorId}}"
+    },
+    "draft": {
+      "title": "Borrador IA de informe de visita",
+      "subtitle": "Consolida observaciones registradas en una visita completada con citas verificables y corroboración automática de humedad del suelo.",
+      "generateBtn": "Generar borrador IA",
+      "generating": "Generando borrador...",
+      "loadingHint": "Corroborando observaciones de campo y lecturas de humedad del suelo con IA...",
+      "emptyVisits": "No tienes visitas completadas disponibles. Completa una visita con observaciones en /visitas para generar un borrador IA.",
+      "visitsError": "No se pudieron cargar las visitas completadas.",
+      "error": "No se pudo generar el borrador de informe IA.",
+      "readonlyBadge": "Borrador IA · Solo lectura",
+      "copyBtn": "Copiar borrador",
+      "copied": "Copiado",
+      "findings": "Hallazgos con citas",
+      "soilMoisture": "Corroboración con sensores de humedad del suelo",
+      "before": "Mediana antes",
+      "after": "Mediana después",
+      "threshold": "Umbral configurado",
+      "nextCheck": "Próxima verificación",
+      "interpretation": "Interpretación",
+      "outstandingChecks": "Verificaciones pendientes",
+      "sources": "Fuentes citadas",
+      "limitations": "Limitaciones y alcance"
     }
   }
 }

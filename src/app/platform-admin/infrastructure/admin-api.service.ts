@@ -136,14 +136,16 @@ export interface AdminPlantationDto {
   installationMessage?: string;
 }
 
+export interface AdminSectorDto {
+  id?: number;
+  name?: string;
+  sectorName?: string;
+  iotDeviceMacAddress?: string;
+  status?: string;
+}
+
 export interface AdminPlantationDetailDto extends AdminPlantationDto {
-  sectors?: {
-    id?: number;
-    name?: string;
-    sectorName?: string;
-    iotDeviceMacAddress?: string;
-    status?: string;
-  }[];
+  sectors?: AdminSectorDto[];
 }
 
 export interface AffiliationDto {
@@ -175,6 +177,90 @@ export interface IotRegistrationResponse {
   sectorId: number;
   bootstrapKey: string;
   createdAt: string;
+}
+
+export interface AdminThresholdDto {
+  edgeMac: string;
+  iotMac: string;
+  min: number;
+  max: number;
+  description: string;
+  type: string;
+}
+
+export interface AdminAlertDto {
+  id: number;
+  sensorType: string;
+  message: string;
+  level: string;
+  status: string;
+  timestamp: string;
+}
+
+export interface AdminFieldVisitDto {
+  id: number;
+  plantationId: number;
+  agronomistId: number;
+  scheduledDate: string;
+  actualDate?: string | null;
+  status: string;
+  objectives: string;
+  cancellationReason?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface AdminFieldObservationDto {
+  id: number;
+  description: string;
+  category: string;
+  severity: string;
+  photoReferencesJson: string;
+  observedAt: string;
+}
+
+export interface AdminFieldInspectionDto {
+  id: number;
+  clientReference: string;
+  visitId: number;
+  sectorId: number;
+  plantationId: number;
+  agronomistId: number;
+  inspectedAt: string;
+  registeredAt: string;
+  syncStatus: string;
+  observations: AdminFieldObservationDto[];
+  linkedAlertIds: number[];
+}
+
+export interface AdminFieldInterventionDto {
+  id: number;
+  plantationId: number;
+  sectorId?: number | null;
+  registeredBy: number;
+  performedBy: string;
+  type: string;
+  description: string;
+  executionDate: string;
+  createdAt: string;
+  status: string;
+  recommendationId?: number | null;
+  inspectionId?: number | null;
+  verifiedBy?: number | null;
+  verificationNotes?: string | null;
+}
+
+export interface AdminTechnicalReportDto {
+  id: number;
+  agronomistId: number;
+  sectorId: number;
+  interventionId?: number | null;
+  title: string;
+  content: string;
+  findings?: string | null;
+  status: string;
+  createdAt: string;
+  publishedAt?: string | null;
 }
 
 /**
@@ -494,5 +580,181 @@ export class AdminApiService {
     return this.http
       .get<AffiliationDto[]>(`${this.base}/agronomists/${agronomistId}/plantation-affiliations`)
       .pipe(map((rows) => rows ?? []));
+  }
+
+  // ── Sensor Thresholds ──────────────────────────────────
+  getAdminDeviceThresholds(deviceMac: string): Observable<AdminThresholdDto[]> {
+    return this.http
+      .get<AdminThresholdDto[]>(
+        `${this.base}/admin/devices/${encodeURIComponent(deviceMac)}/thresholds`,
+      )
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  updateAdminDeviceThreshold(
+    deviceMac: string,
+    body: { type: string; min: number; max: number; description?: string },
+  ): Observable<unknown> {
+    return this.http.patch(
+      `${this.base}/admin/devices/${encodeURIComponent(deviceMac)}/thresholds`,
+      body,
+    );
+  }
+
+  // ── Alerts ─────────────────────────────────────────────
+  listAllAlerts(): Observable<AdminAlertDto[]> {
+    return this.http
+      .get<AdminAlertDto[]>(`${this.base}/alerts`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  acknowledgeAlert(alertId: number): Observable<void> {
+    return this.http.patch<void>(`${this.base}/alerts/${alertId}`, {});
+  }
+
+  // ── Field Visits & Inspections ─────────────────────────
+  listFieldVisits(params?: { plantationId?: number; status?: string }): Observable<AdminFieldVisitDto[]> {
+    const query = new URLSearchParams();
+    if (params?.plantationId) query.set('plantationId', String(params.plantationId));
+    if (params?.status) query.set('status', params.status);
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return this.http
+      .get<AdminFieldVisitDto[]>(`${this.base}/field/visits${suffix}`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  planFieldVisit(body: {
+    plantationId: number;
+    agronomistId: number;
+    scheduledDate: string;
+    objectives: string;
+  }): Observable<AdminFieldVisitDto> {
+    return this.http.post<AdminFieldVisitDto>(`${this.base}/field/visits`, body);
+  }
+
+  startFieldVisit(visitId: number, agronomistId: number): Observable<AdminFieldVisitDto> {
+    return this.http.patch<AdminFieldVisitDto>(`${this.base}/field/visits/${visitId}/start`, {
+      agronomistId,
+    });
+  }
+
+  completeFieldVisit(visitId: number, agronomistId: number): Observable<AdminFieldVisitDto> {
+    return this.http.patch<AdminFieldVisitDto>(`${this.base}/field/visits/${visitId}/complete`, {
+      agronomistId,
+    });
+  }
+
+  cancelFieldVisit(
+    visitId: number,
+    agronomistId: number,
+    reason: string,
+  ): Observable<AdminFieldVisitDto> {
+    return this.http.patch<AdminFieldVisitDto>(`${this.base}/field/visits/${visitId}/cancel`, {
+      agronomistId,
+      reason,
+    });
+  }
+
+  listInspectionsByPlantation(plantationId: number): Observable<AdminFieldInspectionDto[]> {
+    return this.http
+      .get<AdminFieldInspectionDto[]>(`${this.base}/field/plantations/${plantationId}/inspections`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  registerInspection(
+    visitId: number,
+    body: {
+      clientReference: string;
+      sectorId: number;
+      agronomistId: number;
+      observations: {
+        description: string;
+        category: string;
+        severity: string;
+        photoReferences: string[];
+        observedAt: string;
+      }[];
+      inspectedAt: string;
+      linkedAlertIds: number[];
+      offline: boolean;
+    },
+  ): Observable<AdminFieldInspectionDto> {
+    return this.http.post<AdminFieldInspectionDto>(
+      `${this.base}/field/visits/${visitId}/inspections`,
+      body,
+    );
+  }
+
+  // ── Field Interventions ────────────────────────────────
+  listInterventionsByPlantation(plantationId: number): Observable<AdminFieldInterventionDto[]> {
+    return this.http
+      .get<AdminFieldInterventionDto[]>(
+        `${this.base}/field/plantations/${plantationId}/interventions`,
+      )
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  registerFieldIntervention(body: {
+    plantationId: number;
+    sectorId: number | null;
+    registeredBy: number;
+    performedBy: string;
+    type: string;
+    description: string;
+    executionDate: string;
+  }): Observable<AdminFieldInterventionDto> {
+    return this.http.post<AdminFieldInterventionDto>(`${this.base}/field/interventions`, body);
+  }
+
+  verifyIntervention(
+    id: number,
+    agronomistId: number,
+    notes: string,
+  ): Observable<AdminFieldInterventionDto> {
+    return this.http.patch<AdminFieldInterventionDto>(
+      `${this.base}/field/interventions/${id}/verify`,
+      { agronomistId, notes },
+    );
+  }
+
+  rejectIntervention(
+    id: number,
+    agronomistId: number,
+    notes: string,
+  ): Observable<AdminFieldInterventionDto> {
+    return this.http.patch<AdminFieldInterventionDto>(
+      `${this.base}/field/interventions/${id}/reject`,
+      { agronomistId, notes },
+    );
+  }
+
+  // ── Technical Reports ──────────────────────────────────
+  listReportsBySector(sectorId: number): Observable<AdminTechnicalReportDto[]> {
+    return this.http
+      .get<AdminTechnicalReportDto[]>(`${this.base}/sectors/${sectorId}/reports`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  createReport(
+    sectorId: number,
+    body: {
+      agronomistId: number;
+      title: string;
+      content: string;
+      interventionId: number | null;
+      findings: string | null;
+    },
+  ): Observable<AdminTechnicalReportDto> {
+    return this.http.post<AdminTechnicalReportDto>(
+      `${this.base}/sectors/${sectorId}/reports`,
+      body,
+    );
+  }
+
+  publishReport(reportId: number): Observable<AdminTechnicalReportDto> {
+    return this.http.patch<AdminTechnicalReportDto>(
+      `${this.base}/reports/${reportId}/publication`,
+      {},
+    );
   }
 }

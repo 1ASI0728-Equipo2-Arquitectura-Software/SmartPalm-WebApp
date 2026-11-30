@@ -24,6 +24,13 @@ export const platformAdminRoutes: Routes = [
           import('./views/admin-growers/admin-growers.component').then((m) => m.AdminGrowersComponent),
       },
       {
+        path: 'subscriptions',
+        loadComponent: () =>
+          import('./views/admin-subscriptions/admin-subscriptions.component').then(
+            (m) => m.AdminSubscriptionsComponent,
+          ),
+      },
+      {
         path: 'access',
         loadComponent: () =>
           import('./views/admin-access/admin-access.component').then((m) => m.AdminAccessComponent),
@@ -32,6 +39,18 @@ export const platformAdminRoutes: Routes = [
         path: 'field',
         loadComponent: () =>
           import('./views/admin-field/admin-field.component').then((m) => m.AdminFieldComponent),
+      },
+      {
+        path: 'alerts',
+        loadComponent: () =>
+          import('./views/admin-alerts/admin-alerts.component').then((m) => m.AdminAlertsComponent),
+      },
+      {
+        path: 'operations',
+        loadComponent: () =>
+          import('./views/admin-operations/admin-operations.component').then(
+            (m) => m.AdminOperationsComponent,
+          ),
       },
     ],
   },

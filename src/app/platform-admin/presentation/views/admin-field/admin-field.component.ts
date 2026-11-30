@@ -1,5 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { EMPTY, forkJoin, of, Subject, throwError, timer } from 'rxjs';
@@ -44,6 +44,7 @@ export class AdminFieldComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly t = inject(TranslationService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly plantations = signal<AdminPlantationDto[]>([]);
@@ -120,6 +121,17 @@ export class AdminFieldComponent implements OnInit {
       this.selectedGrowerId.set(requestedUserId);
       this.form.patchValue({ ownerUserId: requestedUserId });
     }
+    this.route.queryParamMap
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const view = params.get('view');
+        const userId = Number(params.get('userId'));
+        if (Number.isInteger(userId) && userId > 0 && this.selectedGrowerId() !== userId) {
+          this.selectGrower(userId);
+        }
+        this.assigningMode.set(view === 'assign');
+        if (view === 'assign') this.syncIotMacState();
+      });
     this.readingRequests.pipe(
       switchMap((deviceMac) => deviceMac ? timer(0, 30_000).pipe(
         tap(() => {
@@ -165,11 +177,20 @@ export class AdminFieldComponent implements OnInit {
     this.selectGrower(growerId);
     this.assigningMode.set(true);
     this.syncIotMacState();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { userId: growerId, view: 'assign' },
+    });
   }
 
   closeAssignMode(): void {
     this.assigningMode.set(false);
     this.reloadPlantations();
+    const growerId = this.selectedGrowerId();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: growerId ? { userId: growerId } : {},
+    });
   }
 
   startEditDevice(device: AdminFieldDevice): void {

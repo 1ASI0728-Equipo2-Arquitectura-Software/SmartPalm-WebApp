@@ -3,6 +3,7 @@ import { authGuard } from './shared/infrastructure/guards/auth.guard';
 import { noAuthGuard } from './shared/infrastructure/guards/no-auth.guard';
 import { deskGuard } from './shared/infrastructure/guards/desk.guard';
 import { adminGuard } from './shared/infrastructure/guards/admin.guard';
+import { agronomistGuard } from './shared/infrastructure/guards/agronomist.guard';
 
 /**
  * Agronomist desk + hidden platform admin console.
@@ -84,6 +85,12 @@ export const routes: Routes = [
           import(
             './agronomic-recommendation/presentation/views/agronomist-reports/agronomist-reports.component'
           ).then((m) => m.AgronomistReportsComponent),
+      },
+      {
+        path: 'asistente-ia',
+        canActivate: [agronomistGuard],
+        loadChildren: () =>
+          import('./ai-assistant/presentation/ai-assistant.routes').then((m) => m.aiAssistantRoutes),
       },
       {
         path: 'profile',

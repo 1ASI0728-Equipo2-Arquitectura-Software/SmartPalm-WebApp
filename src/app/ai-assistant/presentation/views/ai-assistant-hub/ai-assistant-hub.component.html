@@ -1,0 +1,410 @@
+<section class="min-h-dvh overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10" style="background: var(--color-bg-page)">
+  <div class="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6">
+    <a routerLink="/dashboard" class="w-fit text-sm font-medium" style="color: var(--color-brand-primary)">
+      &larr; {{ t.translate('ai.backDashboard') }}
+    </a>
+
+    <!-- Header -->
+    <div class="overflow-hidden rounded-[1.75rem] border px-6 py-6 sm:px-8" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+              ✦ {{ t.translate('ai.badge') }}
+            </span>
+            @if (activeSectorId() > 0) {
+            <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+              Sector #{{ activeSectorId() }} · {{ activeDeviceMac() }}
+            </span>
+            }
+          </div>
+          <h1 class="mt-3" style="font-family: var(--font-heading); font-size: clamp(1.8rem, 2.6vw, 2.4rem); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: 1.1">
+            {{ t.translate('ai.heading') }}
+          </h1>
+          <p class="mt-2 max-w-3xl text-sm leading-6" style="color: var(--color-text-secondary)">
+            {{ t.translate('ai.subtitle') }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="selectTab('diagnosis')"
+            class="rounded-xl px-4 py-2.5 text-sm font-semibold transition"
+            [style.background]="activeTab() === 'diagnosis' ? 'var(--color-brand-primary)' : 'var(--color-bg-soft-2)'"
+            [style.color]="activeTab() === 'diagnosis' ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)'"
+          >
+            {{ t.translate('ai.tab.diagnosis') }}
+          </button>
+          <button
+            type="button"
+            (click)="selectTab('report-draft')"
+            class="rounded-xl px-4 py-2.5 text-sm font-semibold transition"
+            [style.background]="activeTab() === 'report-draft' ? 'var(--color-brand-primary)' : 'var(--color-bg-soft-2)'"
+            [style.color]="activeTab() === 'report-draft' ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)'"
+          >
+            {{ t.translate('ai.tab.reportDraft') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: SENSOR DIAGNOSIS -->
+    @if (activeTab() === 'diagnosis') {
+    <div class="rounded-[1.75rem] border px-6 py-6 sm:px-8" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h2 class="text-lg font-bold" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+            {{ t.translate('ai.diagnosis.title') }}
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--color-text-secondary)">
+            {{ t.translate('ai.diagnosis.subtitle') }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          @if (availableContexts().length > 1) {
+          <select
+            [value]="activeDeviceMac()"
+            (change)="onSelectDevice($any($event.target).value)"
+            class="rounded-xl border px-3 py-2.5 text-sm"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            @for (ctx of availableContexts(); track ctx.deviceMac) {
+              <option [value]="ctx.deviceMac" [selected]="ctx.deviceMac === activeDeviceMac()">
+                #{{ ctx.plantationId }} · Sector #{{ ctx.sectorId }} · {{ ctx.deviceMac }}
+              </option>
+            }
+          </select>
+          }
+
+          <select
+            [value]="selectedWindow()"
+            (change)="onSelectWindow($any($event.target).value)"
+            class="rounded-xl border px-3 py-2.5 text-sm"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            <option value="last50" [selected]="selectedWindow() === 'last50'">{{ t.translate('ai.diagnosis.window.last50') }}</option>
+            <option value="6h" [selected]="selectedWindow() === '6h'">{{ t.translate('ai.diagnosis.window.6h') }}</option>
+            <option value="24h" [selected]="selectedWindow() === '24h'">{{ t.translate('ai.diagnosis.window.24h') }}</option>
+            <option value="72h" [selected]="selectedWindow() === '72h'">{{ t.translate('ai.diagnosis.window.72h') }}</option>
+          </select>
+
+          <button
+            type="button"
+            (click)="runSensorDiagnosis()"
+            [disabled]="diagnosisLoading() || contextLoading() || activeSectorId() <= 0"
+            class="rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+            style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+          >
+            {{ diagnosisLoading() ? t.translate('ai.diagnosis.running') : t.translate('ai.diagnosis.runBtn') }}
+          </button>
+        </div>
+      </div>
+
+      @if (contextError()) {
+      <div class="mt-4 rounded-2xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">
+        {{ contextError() }}
+      </div>
+      }
+
+      @if (diagnosisError()) {
+      <div class="mt-4 rounded-2xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">
+        {{ diagnosisError() }}
+      </div>
+      }
+
+      @if (diagnosisLoading()) {
+      <div class="mt-6 flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border px-6 py-8" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+        <div class="h-8 w-8 animate-spin rounded-full border-2" style="border-color: var(--color-border-subtle); border-top-color: var(--color-brand-primary)"></div>
+        <p class="text-sm" style="color: var(--color-text-muted)">{{ t.translate('ai.diagnosis.loadingHint') }}</p>
+      </div>
+      } @else if (diagnosisResult(); as res) {
+      <div class="mt-6 flex flex-col gap-5">
+        <!-- Metrics grid -->
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          @for (m of res.summary.metrics; track m.variable) {
+          <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+            <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+              {{ metricLabel(m.variable) }} ({{ m.unit }})
+            </p>
+            <p class="mt-1 text-2xl font-bold" style="color: var(--color-text-primary)">
+              {{ m.latest | number:'1.0-2' }} <span class="text-xs font-normal" style="color: var(--color-text-muted)">{{ m.unit }}</span>
+            </p>
+            <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">
+              Min {{ m.minimum | number:'1.0-1' }} · Prom {{ m.average | number:'1.0-1' }} · Max {{ m.maximum | number:'1.0-1' }} · n={{ m.count }}
+            </p>
+          </div>
+          }
+        </div>
+
+        @if (res.summary.missingVariables.length) {
+        <div class="rounded-xl border px-4 py-3 text-xs" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+          <strong>{{ t.translate('ai.diagnosis.missingVars') }}:</strong>
+          {{ res.summary.missingVariables.join(', ') }}
+        </div>
+        }
+
+        <!-- AI Diagnosis body -->
+        <div class="rounded-2xl border px-5 py-5" style="border-color: var(--color-brand-primary); background: var(--color-bg-surface)">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+              ✦ {{ t.translate('ai.diagnosis.resultBadge') }}
+            </span>
+            <span class="text-xs" style="color: var(--color-text-muted)">
+              {{ analyzedReadingCount() }} {{ t.translate('ai.diagnosis.samplesAnalyzed') }}
+            </span>
+          </div>
+          <p class="mt-4 whitespace-pre-wrap text-sm leading-7" style="color: var(--color-text-primary)">
+            {{ res.diagnosis }}
+          </p>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4" style="border-color: var(--color-border-subtle)">
+            <p class="text-xs" style="color: var(--color-text-muted)">
+              {{ t.translate('ai.diagnosis.hitlNote') }}
+            </p>
+            <button
+              type="button"
+              (click)="createRecommendationFromDiagnosis()"
+              class="rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:opacity-90"
+              style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+            >
+              {{ t.translate('ai.diagnosis.createRecBtn') }}
+            </button>
+          </div>
+        </div>
+      </div>
+      }
+    </div>
+    }
+
+    <!-- TAB 2: VISIT REPORT DRAFT -->
+    @if (activeTab() === 'report-draft') {
+    <div class="rounded-[1.75rem] border px-6 py-6 sm:px-8" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h2 class="text-lg font-bold" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+            {{ t.translate('ai.draft.title') }}
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--color-text-secondary)">
+            {{ t.translate('ai.draft.subtitle') }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          @if (completedVisits().length > 0) {
+          <select
+            [value]="selectedVisitId()"
+            (change)="onSelectVisit($any($event.target).value)"
+            class="max-w-md rounded-xl border px-3 py-2.5 text-sm"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            @for (v of completedVisits(); track v.id) {
+              <option [value]="v.id" [selected]="v.id === selectedVisitId()">
+                Visita #{{ v.id }} · Plantación #{{ v.plantationId }} · {{ v.scheduledDate }}
+              </option>
+            }
+          </select>
+          }
+
+          <button
+            type="button"
+            (click)="generateVisitDraft()"
+            [disabled]="draftLoading() || visitsLoading() || selectedVisitId() <= 0"
+            class="rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+            style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+          >
+            {{ draftLoading() ? t.translate('ai.draft.generating') : t.translate('ai.draft.generateBtn') }}
+          </button>
+        </div>
+      </div>
+
+      @if (visitsError()) {
+      <div class="mt-4 rounded-2xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">
+        {{ visitsError() }}
+      </div>
+      }
+
+      @if (!visitsLoading() && completedVisits().length === 0) {
+      <div class="mt-5 rounded-2xl border px-5 py-6 text-center text-sm" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+        {{ t.translate('ai.draft.emptyVisits') }}
+      </div>
+      }
+
+      @if (draftError()) {
+      <div class="mt-4 rounded-2xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">
+        {{ draftError() }}
+      </div>
+      }
+
+      @if (draftLoading()) {
+      <div class="mt-6 flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border px-6 py-8" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+        <div class="h-8 w-8 animate-spin rounded-full border-2" style="border-color: var(--color-border-subtle); border-top-color: var(--color-brand-primary)"></div>
+        <p class="text-sm" style="color: var(--color-text-muted)">{{ t.translate('ai.draft.loadingHint') }}</p>
+      </div>
+      } @else if (draftResult(); as draft) {
+      <div class="mt-6 flex flex-col gap-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border px-5 py-4" style="border-color: var(--color-brand-primary); background: var(--color-bg-soft-2)">
+          <div>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+              ✦ {{ t.translate('ai.draft.readonlyBadge') }} · Visita #{{ draft.visit.id }}
+            </span>
+            <h3 class="mt-2 text-lg font-bold" style="color: var(--color-text-primary)">
+              {{ draft.title }}
+            </h3>
+          </div>
+          <button
+            type="button"
+            (click)="copyDraftToClipboard()"
+            class="rounded-xl border px-4 py-2 text-xs font-semibold transition hover:opacity-80"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            {{ copiedFeedback() ? t.translate('ai.draft.copied') : t.translate('ai.draft.copyBtn') }}
+          </button>
+        </div>
+
+        <!-- Findings with citations -->
+        <div>
+          <h4 class="text-sm font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+            {{ t.translate('ai.draft.findings') }} ({{ draft.findings.length }})
+          </h4>
+          <div class="mt-2 flex flex-col gap-2.5">
+            @for (f of draft.findings; track $index) {
+            <div class="rounded-2xl border px-4 py-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface)">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" style="background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+                  Sector #{{ f.sectorId }}
+                </span>
+                @for (obsId of f.observationIds; track obsId) {
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+                  Obs #{{ obsId }}
+                </span>
+                }
+              </div>
+              <p class="mt-2 text-sm leading-6" style="color: var(--color-text-primary)">{{ f.text }}</p>
+            </div>
+            }
+          </div>
+        </div>
+
+        <!-- Soil moisture corroboration -->
+        @if (draft.soilMoistureContext.length) {
+        <div>
+          <h4 class="text-sm font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+            {{ t.translate('ai.draft.soilMoisture') }}
+          </h4>
+          <div class="mt-2 grid gap-3 md:grid-cols-2">
+            @for (sm of draft.soilMoistureContext; track sm.referenceObservationId) {
+            <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-cyan)">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold" style="color: var(--color-accent-cyan)">
+                  Sector #{{ sm.sectorId }} · Obs #{{ sm.referenceObservationId }}
+                </span>
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" style="background: var(--color-bg-surface); color: var(--color-text-secondary)">
+                  {{ sm.status }}
+                </span>
+              </div>
+              <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div class="rounded-xl px-2 py-2" style="background: var(--color-bg-surface)">
+                  <p class="text-[11px]" style="color: var(--color-text-muted)">{{ t.translate('ai.draft.before') }}</p>
+                  <p class="text-sm font-bold" style="color: var(--color-text-primary)">
+                    {{ sm.before ? (sm.before.medianPercent | number:'1.0-1') + '%' : '—' }}
+                  </p>
+                </div>
+                <div class="rounded-xl px-2 py-2" style="background: var(--color-bg-surface)">
+                  <p class="text-[11px]" style="color: var(--color-text-muted)">{{ t.translate('ai.draft.after') }}</p>
+                  <p class="text-sm font-bold" style="color: var(--color-text-primary)">
+                    {{ sm.after ? (sm.after.medianPercent | number:'1.0-1') + '%' : '—' }}
+                  </p>
+                </div>
+                <div class="rounded-xl px-2 py-2" style="background: var(--color-bg-surface)">
+                  <p class="text-[11px]" style="color: var(--color-text-muted)">Delta</p>
+                  <p class="text-sm font-bold" style="color: var(--color-brand-primary)">
+                    {{ sm.deltaPercentagePoints !== null ? (sm.deltaPercentagePoints | number:'1.0-1') + ' pp' : '—' }}
+                  </p>
+                </div>
+              </div>
+              @if (sm.threshold.minPercent != null && sm.threshold.maxPercent != null) {
+              <p class="mt-2 text-xs" style="color: var(--color-text-secondary)">
+                {{ t.translate('ai.draft.threshold') }}: [{{ sm.threshold.minPercent }}%, {{ sm.threshold.maxPercent }}%]
+              </p>
+              }
+              @if (sm.assessment) {
+              <p class="mt-2 text-xs leading-5" style="color: var(--color-text-primary)">{{ sm.assessment }}</p>
+              }
+              @if (sm.nextCheck) {
+              <p class="mt-1 text-xs" style="color: var(--color-text-muted)">
+                <strong>{{ t.translate('ai.draft.nextCheck') }}:</strong> {{ sm.nextCheck }}
+              </p>
+              }
+            </div>
+            }
+          </div>
+        </div>
+        }
+
+        <!-- Interpretation & Outstanding Checks -->
+        <div class="grid gap-4 md:grid-cols-2">
+          @if (draft.interpretation.length) {
+          <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+            <h4 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+              {{ t.translate('ai.draft.interpretation') }}
+            </h4>
+            <ul class="mt-2 list-disc space-y-1.5 pl-4 text-sm" style="color: var(--color-text-primary)">
+              @for (item of draft.interpretation; track $index) {
+              <li>{{ item }}</li>
+              }
+            </ul>
+          </div>
+          }
+
+          @if (draft.outstandingChecks.length) {
+          <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+            <h4 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+              {{ t.translate('ai.draft.outstandingChecks') }}
+            </h4>
+            <ul class="mt-2 list-disc space-y-1.5 pl-4 text-sm" style="color: var(--color-text-primary)">
+              @for (item of draft.outstandingChecks; track $index) {
+              <li>{{ item }}</li>
+              }
+            </ul>
+          </div>
+          }
+        </div>
+
+        <!-- Sources & Limitations -->
+        <div class="grid gap-4 md:grid-cols-2">
+          @if (draft.sources.length) {
+          <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle)">
+            <h4 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+              {{ t.translate('ai.draft.sources') }} ({{ draft.sources.length }})
+            </h4>
+            <ul class="mt-2 space-y-1.5 text-xs" style="color: var(--color-text-secondary)">
+              @for (s of draft.sources; track s.observationId) {
+              <li>
+                <strong>Obs #{{ s.observationId }}</strong> (Insp #{{ s.inspectionId }} · Sector #{{ s.sectorId }} · {{ s.observedAtUtc | date:'short' }}): {{ s.description }}
+              </li>
+              }
+            </ul>
+          </div>
+          }
+
+          @if (draft.limitations.length) {
+          <div class="rounded-2xl border px-4 py-4" style="border-color: var(--color-border-subtle)">
+            <h4 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">
+              {{ t.translate('ai.draft.limitations') }}
+            </h4>
+            <ul class="mt-2 list-disc space-y-1 pl-4 text-xs" style="color: var(--color-text-muted)">
+              @for (l of draft.limitations; track $index) {
+              <li>{{ l }}</li>
+              }
+            </ul>
+          </div>
+          }
+        </div>
+      </div>
+      }
+    </div>
+    }
+  </div>
+</section>

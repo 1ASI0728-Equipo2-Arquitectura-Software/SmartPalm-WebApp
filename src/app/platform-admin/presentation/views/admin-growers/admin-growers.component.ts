@@ -1,7 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AbstractControl, FormBuilder, FormControl, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { forkJoin, of, throwError } from 'rxjs';
 import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
 import {
   AdminApiService,
@@ -14,13 +16,33 @@ import { environment } from '../../../../../environments/environment';
 import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
 import { TranslationService } from '../../../../i18n/translation.service';
 
+const trimmedRequired: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
+  typeof control.value === 'string' && control.value.trim() ? null : { required: true };
+
+const trimmedMinLength = (length: number): ValidatorFn => (control: AbstractControl) =>
+  typeof control.value === 'string' && control.value.trim().length >= length
+    ? null : { minlength: true };
+
+const trimmedEmail: ValidatorFn = (control: AbstractControl) =>
+  Validators.email(new FormControl(typeof control.value === 'string' ? control.value.trim() : ''));
+
+const positiveId: ValidatorFn = (control: AbstractControl) => {
+  const value = control.value;
+  return (typeof value === 'string' && /^\d+$/.test(value) || typeof value === 'number') &&
+  Number.isSafeInteger(Number(value)) && Number(value) > 0 ? null : { invalidId: true };
+};
+
+const finiteMinimum = (minimum: number): ValidatorFn => (control: AbstractControl) =>
+  typeof control.value === 'number' && Number.isFinite(control.value) && control.value >= minimum
+    ? null : { invalidNumber: true };
+
 /**
  * Admin hub to provision PalmGrower assets for the mobile grower app:
  * account → active plan → plantation (owned by grower) → IoT → optional agronomist link.
  */
 @Component({
   selector: 'app-admin-growers',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './admin-growers.component.html',
 })
 export class AdminGrowersComponent implements OnInit {
@@ -28,6 +50,8 @@ export class AdminGrowersComponent implements OnInit {
   private readonly plansApi = inject(SubscriptionService);
   private readonly fb = inject(FormBuilder);
   private readonly t = inject(TranslationService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly paymentAttempts = new Set<number>();
 
   readonly growers = signal<AdminUserDto[]>([]);
   readonly agronomists = signal<AdminUserDto[]>([]);
@@ -47,29 +71,73 @@ export class AdminGrowersComponent implements OnInit {
     mode: ['existing' as 'existing' | 'create'],
     growerUserId: [''],
     // create grower
-    fullName: [''],
-    username: [''],
-    email: [''],
-    password: [''],
+    fullName: ['', [trimmedRequired, trimmedMinLength(2)]],
+    username: ['', [trimmedRequired, trimmedMinLength(3)]],
+    email: ['', [trimmedRequired, trimmedEmail]],
+    password: ['', [trimmedRequired, Validators.minLength(6)]],
     // access
-    planType: ['Seed'],
-    amount: [149],
+    planType: ['', trimmedRequired],
+    amount: [149, finiteMinimum(0.01)],
     // plantation
-    plantationName: [''],
-    hectares: [12, [Validators.required, Validators.min(0.1)]],
-    address: ['Pucallpa'],
+    plantationName: ['', trimmedRequired],
+    hectares: [12, finiteMinimum(0.1)],
+    address: ['Pucallpa', trimmedRequired],
     // iot
-    sectorName: ['Sector Norte'],
-    iotMac: [''],
-    gatewayMac: [''],
-    monitoringZoneId: [1],
+    sectorName: ['Sector Norte', trimmedRequired],
+    iotMac: ['', [Validators.required, Validators.pattern(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i)]],
+    gatewayMac: ['', [Validators.required, Validators.pattern(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i)]],
+    monitoringZoneId: [0, positiveId],
     // affiliation
     agronomistId: [''],
     linkAgronomist: [true],
   });
 
   ngOnInit(): void {
+    this.applyModeValidators(this.form.controls.mode.value);
+    this.setRequired(this.form.controls.agronomistId, this.form.controls.linkAgronomist.value);
+    this.syncIotMacState();
+    this.form.controls.gatewayMac.valueChanges.pipe(
+      tap(() => this.syncIotMacState()),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+    this.form.controls.mode.valueChanges.pipe(
+      tap((mode) => this.applyModeValidators(mode)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+    this.form.controls.linkAgronomist.valueChanges.pipe(
+      tap((enabled) => this.setRequired(this.form.controls.agronomistId, enabled)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
     this.reload();
+  }
+
+  private setRequired(control: FormControl, required: boolean): void {
+    control.setValidators(required ? [positiveId] : []);
+    control.updateValueAndValidity();
+  }
+
+  private syncIotMacState(): void {
+    const gatewayValid =
+      this.form.controls.gatewayMac.valid && this.form.controls.gatewayMac.value.trim().length > 0;
+    if (gatewayValid) {
+      if (this.form.controls.iotMac.disabled) this.form.controls.iotMac.enable({ emitEvent: false });
+    } else if (this.form.controls.iotMac.enabled) {
+      this.form.controls.iotMac.disable({ emitEvent: false });
+    }
+  }
+
+  private applyModeValidators(mode: 'existing' | 'create'): void {
+    const creating = mode === 'create';
+    this.form.controls.growerUserId.setValidators(creating ? [] : [positiveId]);
+    this.form.controls.growerUserId.updateValueAndValidity();
+    this.form.controls.fullName.setValidators(creating ? [trimmedRequired, trimmedMinLength(2)] : []);
+    this.form.controls.username.setValidators(creating ? [trimmedRequired, trimmedMinLength(3)] : []);
+    this.form.controls.email.setValidators(creating ? [trimmedRequired, trimmedEmail] : []);
+    this.form.controls.password.setValidators(creating ? [trimmedRequired, Validators.minLength(6)] : []);
+    this.form.controls.fullName.updateValueAndValidity();
+    this.form.controls.username.updateValueAndValidity();
+    this.form.controls.email.updateValueAndValidity();
+    this.form.controls.password.updateValueAndValidity();
   }
 
   get title(): string {
@@ -104,16 +172,15 @@ export class AdminGrowersComponent implements OnInit {
     this.iotBootstrapKey.set('');
   }
 
-  reload(): void {
+  reload(clearError = true): void {
     this.loading.set(true);
-    this.error.set('');
-    this.api
-      .listUsers()
-      .pipe(
-        catchError(() => of([] as AdminUserDto[])),
-        finalize(() => this.loading.set(false)),
-      )
-      .subscribe((users) => {
+    if (clearError) this.error.set('');
+    forkJoin({
+      users: this.api.listUsers(),
+      plans: this.plansApi.getPlans(),
+      plantations: this.api.listPlantations(),
+    }).pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: ({ users, plans, plantations }) => {
         const growers = users.filter((u) => (u.role || '').toLowerCase().includes('grower'));
         const agronomists = users.filter((u) =>
           (u.role || '').toLowerCase().includes('agronom'),
@@ -126,39 +193,21 @@ export class AdminGrowersComponent implements OnInit {
         if (agronomists[0] && !this.form.controls.agronomistId.value) {
           this.form.patchValue({ agronomistId: String(agronomists[0].id) });
         }
-      });
-
-    this.plansApi
-      .getPlans()
-      .pipe(catchError(() => of([] as SubscriptionPlan[])))
-      .subscribe((plans) => {
-        this.plans.set(
-          plans.length
-            ? plans
-            : [
-                {
-                  id: 'Seed',
-                  name: 'Seed',
-                  priceMonthly: 149,
-                  priceCurrency: 'USD',
-                  billingCycle: 'monthly',
-                  features: [],
-                  isActive: true,
-                },
-              ],
-        );
+        this.plans.set(plans);
         if (plans[0]) {
           this.form.patchValue({
             planType: plans[0].id,
-            amount: plans[0].priceMonthly || 149,
+            amount: plans[0].priceMonthly ?? 149,
           });
         }
-      });
-
-    this.api
-      .listPlantations()
-      .pipe(catchError(() => of([] as AdminPlantationDto[])))
-      .subscribe((rows) => this.plantations.set(rows));
+        this.plantations.set(plantations);
+      },
+      error: (error) => {
+        if (clearError || !this.error()) {
+          this.error.set(getApiErrorMessage(error, this.t.translate('admin.growers.errorLoad')));
+        }
+      },
+    });
   }
 
   onPlanChange(): void {
@@ -178,6 +227,7 @@ export class AdminGrowersComponent implements OnInit {
    * 5) optional agronomist affiliation
    */
   runProvision(): void {
+    if (this.busy() || this.loading()) return;
     const v = this.form.getRawValue();
     if (v.mode === 'create') {
       if (!v.username.trim() || !v.email.trim() || v.password.length < 6) {
@@ -192,6 +242,11 @@ export class AdminGrowersComponent implements OnInit {
       this.error.set(this.t.translate('admin.growers.errorForm'));
       return;
     }
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.error.set(this.t.translate('admin.growers.errorForm'));
+      return;
+    }
 
     this.busy.set(true);
     this.error.set('');
@@ -203,40 +258,40 @@ export class AdminGrowersComponent implements OnInit {
     const ensureGrower$ =
       v.mode === 'create'
         ? this.api
-            .createUser({
-              fullName: v.fullName.trim() || v.username.trim(),
-              username: v.username.trim(),
-              email: v.email.trim(),
-              password: v.password,
-              role: 'PalmGrower',
-            })
-            .pipe(
-              switchMap((u) => {
-                this.push(
-                  this.t
-                    .translate('admin.growers.log.createdGrower')
-                    .replace('{{name}}', u.username),
-                );
-                return of({
-                  id: u.id,
-                  username: u.username,
-                });
-              }),
-            )
-        : of({
-            id: Number(v.growerUserId),
-            username:
-              this.growers().find((g) => g.id === Number(v.growerUserId))?.username || '',
-          }).pipe(
-            switchMap((g) => {
+          .createUser({
+            fullName: v.fullName.trim() || v.username.trim(),
+            username: v.username.trim(),
+            email: v.email.trim(),
+            password: v.password,
+            role: 'PalmGrower',
+          })
+          .pipe(
+            switchMap((u) => {
               this.push(
                 this.t
-                  .translate('admin.growers.log.useGrower')
-                  .replace('{{name}}', g.username || String(g.id)),
+                  .translate('admin.growers.log.createdGrower')
+                  .replace('{{name}}', u.username),
               );
-              return of(g);
+              return of({
+                id: u.id,
+                username: u.username,
+              });
             }),
-          );
+          )
+        : of({
+          id: Number(v.growerUserId),
+          username:
+            this.growers().find((g) => g.id === Number(v.growerUserId))?.username || '',
+        }).pipe(
+          switchMap((g) => {
+            this.push(
+              this.t
+                .translate('admin.growers.log.useGrower')
+                .replace('{{name}}', g.username || String(g.id)),
+            );
+            return of(g);
+          }),
+        );
 
     ensureGrower$
       .pipe(
@@ -244,15 +299,15 @@ export class AdminGrowersComponent implements OnInit {
           if (!grower.username) {
             throw new Error(this.t.translate('admin.growers.errorGrower'));
           }
-          return this.ensureActiveSubscription(grower.id, v.planType, Number(v.amount)).pipe(
+          return this.ensureActiveSubscription(grower.id, v.planType.trim(), Number(v.amount)).pipe(
             switchMap(() => {
               this.push(this.t.translate('admin.growers.log.accessOk'));
               return this.api.createPlantation({
-                  name: v.plantationName.trim(),
-                  hectares: Number(v.hectares),
-                  address: v.address.trim(),
-                  palmGrowerId: grower.id,
-                })
+                name: v.plantationName.trim(),
+                hectares: Number(v.hectares),
+                address: v.address.trim(),
+                palmGrowerId: grower.id,
+              })
                 .pipe(
                   switchMap((plantation) => {
                     this.push(
@@ -330,19 +385,17 @@ export class AdminGrowersComponent implements OnInit {
               }),
               switchMap((context) => {
                 if (!v.linkAgronomist || !v.agronomistId) {
-                  return of(context);
+                  return of({ ...context, affiliationFailed: false });
                 }
                 const agroId = Number(v.agronomistId);
                 return this.api.createAffiliation(agroId, context.plantationId).pipe(
+                  tap(() => this.push(this.t.translate('admin.growers.log.affOk'))),
+                  map(() => ({ ...context, affiliationFailed: false })),
                   catchError((e) => {
                     this.push(
                       `${this.t.translate('admin.growers.log.affSkip')} ${getApiErrorMessage(e, '')}`.trim(),
                     );
-                    return of(void 0);
-                  }),
-                  switchMap(() => {
-                    this.push(this.t.translate('admin.growers.log.affOk'));
-                    return of(context);
+                    return of({ ...context, affiliationFailed: true });
                   }),
                 );
               }),
@@ -350,17 +403,21 @@ export class AdminGrowersComponent implements OnInit {
         }),
         finalize(() => {
           this.busy.set(false);
-          this.reload();
+          this.reload(false);
         }),
       )
       .subscribe({
         next: (ctx) => {
-          this.success.set(
-            this.t
-              .translate('admin.growers.done')
-              .replace('{{name}}', ctx.grower.username)
-              .replace('{{id}}', String(ctx.plantationId)),
-          );
+          if (ctx.affiliationFailed) {
+            this.error.set(this.t.translate('admin.growers.affiliationWarning'));
+          } else {
+            this.success.set(
+              this.t
+                .translate('admin.growers.done')
+                .replace('{{name}}', ctx.grower.username)
+                .replace('{{id}}', String(ctx.plantationId)),
+            );
+          }
         },
         error: (e) =>
           this.error.set(getApiErrorMessage(e, this.t.translate('admin.growers.error'))),
@@ -379,7 +436,6 @@ export class AdminGrowersComponent implements OnInit {
         }
         return this.api.createSubscription(userId, planType).pipe(
           tap(() => this.push(this.t.translate('admin.growers.log.subscriptionCreated'))),
-          switchMap(() => this.api.processPayment(userId, amount)),
           switchMap(() => this.api.getSubscriptionForUser(userId)),
         );
       }),
@@ -392,6 +448,12 @@ export class AdminGrowersComponent implements OnInit {
             () => new Error(`Subscription is not payable: ${subscription.status}`),
           );
         }
+        if (this.paymentAttempts.has(userId)) {
+          return throwError(
+            () => new Error('A payment was already initiated for this user; reconcile its status before trying again.'),
+          );
+        }
+        this.paymentAttempts.add(userId);
         return this.api.processPayment(userId, amount).pipe(
           tap(() => this.push(this.t.translate('admin.growers.log.paymentOk'))),
           switchMap(() => this.api.getSubscriptionForUser(userId)),

@@ -1,0 +1,393 @@
+<section class="flex flex-col gap-6">
+  <header class="rounded-[1.75rem] border px-5 py-6 sm:px-7" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <a routerLink="/admin" class="text-xs font-semibold" style="color: var(--color-brand-primary)">← {{ t.translate('admin.common.back') }}</a>
+        <h1 class="mt-2 text-2xl font-bold sm:text-3xl" style="font-family: var(--font-heading); color: var(--color-text-primary)">
+          {{ t.translate('admin.operations.title') }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-6" style="color: var(--color-text-secondary)">
+          {{ t.translate('admin.operations.subtitle') }}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.plantation') }}
+          <select
+            [ngModel]="selectedPlantationId()"
+            (ngModelChange)="onPlantationChange(+$event)"
+            class="mt-1 block rounded-xl border px-3 py-2 text-sm font-normal"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            @for (p of plantations(); track p.id) {
+              <option [value]="p.id">{{ p.name || ('#' + p.id) }} ({{ p.hectares }} ha)</option>
+            }
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <nav class="mt-5 flex flex-wrap gap-2 border-t pt-4" style="border-color: var(--color-border-subtle)">
+      <button
+        type="button"
+        (click)="selectTab('visits')"
+        class="rounded-xl px-4 py-2 text-xs font-semibold transition"
+        [style.background]="activeTab() === 'visits' ? 'var(--color-brand-primary)' : 'var(--color-bg-soft-2)'"
+        [style.color]="activeTab() === 'visits' ? 'var(--color-text-inverse)' : 'var(--color-brand-primary)'"
+      >
+        {{ t.translate('admin.operations.tabVisits') }}
+      </button>
+      <button
+        type="button"
+        (click)="selectTab('interventions')"
+        class="rounded-xl px-4 py-2 text-xs font-semibold transition"
+        [style.background]="activeTab() === 'interventions' ? 'var(--color-brand-primary)' : 'var(--color-bg-soft-2)'"
+        [style.color]="activeTab() === 'interventions' ? 'var(--color-text-inverse)' : 'var(--color-brand-primary)'"
+      >
+        {{ t.translate('admin.operations.tabInterventions') }}
+      </button>
+      <button
+        type="button"
+        (click)="selectTab('reports')"
+        class="rounded-xl px-4 py-2 text-xs font-semibold transition"
+        [style.background]="activeTab() === 'reports' ? 'var(--color-brand-primary)' : 'var(--color-bg-soft-2)'"
+        [style.color]="activeTab() === 'reports' ? 'var(--color-text-inverse)' : 'var(--color-brand-primary)'"
+      >
+        {{ t.translate('admin.operations.tabReports') }}
+      </button>
+    </nav>
+  </header>
+
+  @if (error()) {
+    <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">{{ error() }}</div>
+  }
+  @if (success()) {
+    <div class="rounded-xl border px-4 py-3 text-sm" style="background: var(--color-emerald-15); color: var(--color-brand-primary); border-color: var(--color-brand-secondary)">{{ success() }}</div>
+  }
+
+  <!-- TAB 1: VISITS & INSPECTIONS -->
+  @if (activeTab() === 'visits') {
+    <div class="grid gap-5 lg:grid-cols-2">
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.planVisit') }}
+        </h2>
+        <form [formGroup]="visitForm" (ngSubmit)="planVisit()" class="mt-4 flex flex-col gap-3">
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.agronomist') }}
+            <select formControlName="agronomistId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+              @for (a of agronomists(); track a.id) {
+                <option [ngValue]="a.id">{{ a.fullName || a.username }}</option>
+              }
+            </select>
+          </label>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.scheduledDate') }}
+            <input type="date" formControlName="scheduledDate" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+          </label>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.objectives') }}
+            <textarea formControlName="objectives" rows="2" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
+          </label>
+          <button type="submit" [disabled]="saving() || visitForm.invalid || !selectedPlantationId()" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+            {{ t.translate('admin.operations.planVisit') }}
+          </button>
+        </form>
+
+        <div class="mt-6 border-t pt-4" style="border-color: var(--color-border-subtle)">
+          @if (visits().length) {
+            <div class="flex flex-col gap-3">
+              @for (v of visits(); track v.id) {
+                <article class="rounded-xl border p-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                        #{{ v.id }} · {{ v.scheduledDate }} · {{ visitStatusLabel(v.status) }}
+                      </p>
+                      <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
+                        {{ agronomistName(v.agronomistId) }}
+                      </p>
+                      <p class="mt-1 text-xs" style="color: var(--color-text-primary)">{{ v.objectives }}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      @if (v.status === 'Planned') {
+                        <button type="button" (click)="startVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">{{ t.translate('admin.operations.startVisit') }}</button>
+                      }
+                      @if (v.status === 'InProgress') {
+                        <button type="button" (click)="completeVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">{{ t.translate('admin.operations.completeVisit') }}</button>
+                      }
+                      @if (v.status === 'Planned' || v.status === 'InProgress') {
+                        <button type="button" (click)="cancelVisit(v)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ t.translate('admin.operations.cancelVisit') }}</button>
+                      }
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.operations.visitsEmpty') }}</p>
+          }
+        </div>
+      </section>
+
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.inspectionsTitle') }}
+        </h2>
+        @if (!inProgressVisits().length) {
+          <p class="mt-3 rounded-xl border px-3.5 py-2.5 text-xs leading-5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2); color: var(--color-text-secondary)">
+            {{ t.translate('admin.operations.inspectionRequiresInProgress') }}
+          </p>
+        }
+        <form [formGroup]="inspectionForm" (ngSubmit)="registerInspection()" class="mt-4 flex flex-col gap-3">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.visit') }}
+              <select formControlName="visitId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (v of inProgressVisits(); track v.id) {
+                  <option [ngValue]="v.id">#{{ v.id }} · {{ v.scheduledDate }} ({{ visitStatusLabel(v.status) }})</option>
+                }
+              </select>
+            </label>
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.sector') }}
+              <select formControlName="sectorId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (s of sectors(); track s.id) {
+                  <option [ngValue]="s.id">{{ s.name || s.sectorName || ('#' + s.id) }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.category') }}
+              <select formControlName="category" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (cat of observationCategories; track cat) {
+                  <option [value]="cat">{{ observationCategoryLabel(cat) }}</option>
+                }
+              </select>
+            </label>
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.severity') }}
+              <select formControlName="severity" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (sev of observationSeverities; track sev) {
+                  <option [value]="sev">{{ observationSeverityLabel(sev) }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.observation') }}
+            <textarea formControlName="description" rows="2" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
+          </label>
+          <button type="submit" [disabled]="saving() || inspectionForm.invalid || !inProgressVisits().length || !sectors().length" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+            {{ t.translate('admin.operations.registerInspection') }}
+          </button>
+        </form>
+
+        <div class="mt-6 border-t pt-4" style="border-color: var(--color-border-subtle)">
+          @if (inspections().length) {
+            <div class="flex flex-col gap-3">
+              @for (insp of inspections(); track insp.id) {
+                <article class="rounded-xl border p-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                  <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                    #{{ insp.id }} · {{ sectorName(insp.sectorId) }} · {{ insp.inspectedAt | date:'short' }}
+                  </p>
+                  <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
+                    {{ agronomistName(insp.agronomistId) }} · {{ insp.syncStatus }}
+                  </p>
+                  @for (obs of insp.observations; track obs.id) {
+                    <p class="mt-1 text-xs" style="color: var(--color-text-primary)">
+                      [{{ observationCategoryLabel(obs.category) }} / {{ observationSeverityLabel(obs.severity) }}] {{ obs.description }}
+                    </p>
+                  }
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.operations.inspectionsEmpty') }}</p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+
+  <!-- TAB 2: INTERVENTIONS -->
+  @if (activeTab() === 'interventions') {
+    <div class="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.registerIntervention') }}
+        </h2>
+        <form [formGroup]="interventionForm" (ngSubmit)="registerIntervention()" class="mt-4 flex flex-col gap-3">
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.sector') }}
+            <select formControlName="sectorId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+              <option [ngValue]="0">—</option>
+              @for (s of sectors(); track s.id) {
+                <option [ngValue]="s.id">{{ s.name || s.sectorName || ('#' + s.id) }}</option>
+              }
+            </select>
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.agronomist') }}
+              <select formControlName="registeredBy" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (a of agronomists(); track a.id) {
+                  <option [ngValue]="a.id">{{ a.fullName || a.username }}</option>
+                }
+              </select>
+            </label>
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.interventionType') }}
+              <select formControlName="type" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+                @for (type of interventionTypes; track type) {
+                  <option [value]="type">{{ interventionTypeLabel(type) }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.performedBy') }}
+              <input formControlName="performedBy" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+            </label>
+            <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+              {{ t.translate('admin.operations.executionDate') }}
+              <input type="date" formControlName="executionDate" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+            </label>
+          </div>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.description') }}
+            <textarea formControlName="description" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
+          </label>
+          <button type="submit" [disabled]="saving() || interventionForm.invalid || !selectedPlantationId()" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+            {{ t.translate('admin.operations.registerIntervention') }}
+          </button>
+        </form>
+      </section>
+
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.tabInterventions') }}
+        </h2>
+        @if (interventions().length) {
+          <div class="mt-4 flex flex-col gap-3">
+            @for (item of interventions(); track item.id) {
+              <article class="rounded-xl border p-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                      #{{ item.id }} · {{ interventionTypeLabel(item.type) }} · {{ interventionStatusLabel(item.status) }}
+                    </p>
+                    <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
+                      {{ item.performedBy }} · {{ sectorName(item.sectorId) }} · {{ item.executionDate | date:'shortDate' }}
+                    </p>
+                    <p class="mt-1 text-xs" style="color: var(--color-text-primary)">{{ item.description }}</p>
+                    @if (item.verificationNotes) {
+                      <p class="mt-1 text-xs italic" style="color: var(--color-text-muted)">{{ item.verificationNotes }}</p>
+                    }
+                  </div>
+                  @if (item.status === 'Pending' || item.status === 'Registered') {
+                    <div class="flex gap-1.5">
+                      <button type="button" (click)="reviewIntervention(item, true)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">{{ t.translate('admin.operations.verify') }}</button>
+                      <button type="button" (click)="reviewIntervention(item, false)" [disabled]="saving()" class="rounded-lg px-2.5 py-1 text-xs font-semibold" style="background: var(--color-danger-10); color: var(--color-danger)">{{ t.translate('admin.operations.reject') }}</button>
+                    </div>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+        } @else {
+          <p class="mt-4 text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.operations.interventionsEmpty') }}</p>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- TAB 3: TECHNICAL REPORTS -->
+  @if (activeTab() === 'reports') {
+    <div class="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.createReport') }}
+          </h2>
+          <select
+            [ngModel]="selectedSectorId()"
+            (ngModelChange)="onSectorChange(+$event)"
+            class="rounded-xl border px-3 py-1.5 text-xs"
+            style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+          >
+            @for (s of sectors(); track s.id) {
+              <option [value]="s.id">{{ s.name || s.sectorName || ('#' + s.id) }}</option>
+            }
+          </select>
+        </div>
+
+        <form [formGroup]="reportForm" (ngSubmit)="createReport()" class="mt-4 flex flex-col gap-3">
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.agronomist') }}
+            <select formControlName="agronomistId" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)">
+              @for (a of agronomists(); track a.id) {
+                <option [ngValue]="a.id">{{ a.fullName || a.username }}</option>
+              }
+            </select>
+          </label>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.reportTitle') }}
+            <input formControlName="title" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)" />
+          </label>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.reportContent') }}
+            <textarea formControlName="content" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
+          </label>
+          <label class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-muted)">
+            {{ t.translate('admin.operations.reportFindings') }}
+            <textarea formControlName="findings" rows="2" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal" style="border-color: var(--color-border-subtle); color: var(--color-text-primary)"></textarea>
+          </label>
+          <button type="submit" [disabled]="saving() || reportForm.invalid || !selectedSectorId()" class="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+            {{ t.translate('admin.operations.createReport') }}
+          </button>
+        </form>
+      </section>
+
+      <section class="rounded-2xl border px-5 py-5" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">
+        <h2 class="text-sm font-semibold uppercase tracking-wider" style="color: var(--color-text-muted)">
+          {{ t.translate('admin.operations.tabReports') }}
+        </h2>
+        @if (reports().length) {
+          <div class="mt-4 flex flex-col gap-3">
+            @for (r of reports(); track r.id) {
+              <article class="rounded-xl border p-3.5" style="border-color: var(--color-border-subtle); background: var(--color-bg-soft-2)">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-semibold" style="color: var(--color-text-primary)">
+                      {{ r.title }} · <span class="text-xs font-normal" style="color: var(--color-brand-primary)">{{ r.status }}</span>
+                    </p>
+                    <p class="mt-0.5 text-xs" style="color: var(--color-text-secondary)">
+                      {{ agronomistName(r.agronomistId) }} · {{ r.createdAt | date:'short' }}
+                    </p>
+                    <p class="mt-1.5 text-xs leading-5" style="color: var(--color-text-primary)">{{ r.content }}</p>
+                    @if (r.findings) {
+                      <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">
+                        <strong>{{ t.translate('admin.operations.reportFindings') }}:</strong> {{ r.findings }}
+                      </p>
+                    }
+                  </div>
+                  @if ((r.status || '').toLowerCase() !== 'published') {
+                    <button type="button" (click)="publishReport(r)" [disabled]="saving()" class="rounded-lg px-3 py-1.5 text-xs font-semibold" style="background: var(--color-brand-primary); color: var(--color-text-inverse)">
+                      {{ t.translate('admin.operations.publishReport') }}
+                    </button>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+        } @else {
+          <p class="mt-4 text-sm" style="color: var(--color-text-muted)">{{ t.translate('admin.operations.reportsEmpty') }}</p>
+        }
+      </section>
+    </div>
+  }
+</section>

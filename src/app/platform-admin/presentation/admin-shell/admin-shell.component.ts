@@ -35,9 +35,9 @@ export class AdminShellComponent {
       { id: 'home', label: this.t.translate('admin.nav.home'), route: '/admin', exact: true },
       { id: 'users', label: this.t.translate('admin.nav.users'), route: '/admin/users', exact: false },
       {
-        id: 'growers',
-        label: this.t.translate('admin.nav.growers'),
-        route: '/admin/growers',
+        id: 'subscriptions',
+        label: this.t.translate('admin.nav.subscriptions'),
+        route: '/admin/subscriptions',
         exact: false,
       },
       {
@@ -47,6 +47,13 @@ export class AdminShellComponent {
         exact: false,
       },
       { id: 'field', label: this.t.translate('admin.nav.field'), route: '/admin/field', exact: false },
+      { id: 'alerts', label: this.t.translate('admin.nav.alerts'), route: '/admin/alerts', exact: false },
+      {
+        id: 'operations',
+        label: this.t.translate('admin.nav.operations'),
+        route: '/admin/operations',
+        exact: false,
+      },
     ];
   });
 

@@ -198,7 +198,41 @@
         "Registered": "Registered",
         "Verified": "Verified",
         "Rejected": "Rejected"
-      }
+      },
+      "reportStatuses": {
+        "Draft": "Draft",
+        "Published": "Published"
+      },
+      "recommendationStatuses": {
+        "Pending": "Pending",
+        "Approved": "Approved",
+        "Published": "Published"
+      },
+      "tabVisitsOnly": "Visits",
+      "tabInspectionsOnly": "Inspections",
+      "tabRecommendations": "Recommendations",
+      "allPlantations": "All plantations",
+      "allAgronomists": "All agronomists",
+      "allStatuses": "All statuses",
+      "searchPlaceholder": "Search by text, plantation, sector, or agronomist...",
+      "noMatches": "No records match the selected filters.",
+      "addObservation": "Add observation",
+      "editReport": "Edit report",
+      "createRecommendation": "New recommendation",
+      "editRecommendation": "Edit recommendation",
+      "approve": "Approve",
+      "publish": "Publish",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteConfirm": "Delete record #{{id}}? This action cannot be undone.",
+      "deleted": "Record deleted successfully.",
+      "recommendationScope": "Scope",
+      "scopeSector": "Specific sector",
+      "scopeGeneral": "General (platform-wide)",
+      "recommendationContent": "Recommendation content",
+      "recommendationsEmpty": "No recommendations registered.",
+      "close": "Close",
+      "saveChanges": "Save changes"
     },
     "home": {
       "title": "Administration hub",

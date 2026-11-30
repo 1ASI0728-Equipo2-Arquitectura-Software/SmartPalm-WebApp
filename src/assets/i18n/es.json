@@ -198,7 +198,41 @@
         "Registered": "Registrada",
         "Verified": "Verificada",
         "Rejected": "Rechazada"
-      }
+      },
+      "reportStatuses": {
+        "Draft": "Borrador",
+        "Published": "Publicado"
+      },
+      "recommendationStatuses": {
+        "Pending": "Pendiente",
+        "Approved": "Aprobada",
+        "Published": "Publicada"
+      },
+      "tabVisitsOnly": "Visitas",
+      "tabInspectionsOnly": "Inspecciones",
+      "tabRecommendations": "Recomendaciones",
+      "allPlantations": "Todas las plantaciones",
+      "allAgronomists": "Todos los agrónomos",
+      "allStatuses": "Todos los estados",
+      "searchPlaceholder": "Buscar por texto, plantación, sector o agrónomo...",
+      "noMatches": "Ningún registro coincide con los filtros seleccionados.",
+      "addObservation": "Agregar observación",
+      "editReport": "Editar reporte",
+      "createRecommendation": "Nueva recomendación",
+      "editRecommendation": "Editar recomendación",
+      "approve": "Aprobar",
+      "publish": "Publicar",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "deleteConfirm": "¿Eliminar el registro #{{id}}? Esta acción no se puede deshacer.",
+      "deleted": "Registro eliminado correctamente.",
+      "recommendationScope": "Alcance",
+      "scopeSector": "Sector específico",
+      "scopeGeneral": "General (toda la plataforma)",
+      "recommendationContent": "Contenido de la recomendación",
+      "recommendationsEmpty": "No hay recomendaciones registradas.",
+      "close": "Cerrar",
+      "saveChanges": "Guardar cambios"
     },
     "home": {
       "title": "Centro de administración",

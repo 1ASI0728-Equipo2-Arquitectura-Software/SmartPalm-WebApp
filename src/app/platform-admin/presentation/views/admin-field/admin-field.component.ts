@@ -1,292 +1,477 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { of } from 'rxjs';
-import { catchError, finalize, map, switchMap } from 'rxjs/operators';
+import { forkJoin, of, throwError } from 'rxjs';
+import { finalize, map, switchMap, take, throwIfEmpty } from 'rxjs/operators';
 import {
   AdminApiService,
-  AdminPlantationDto,
+  AdminSubscriptionDto,
   AdminUserDto,
 } from '../../../infrastructure/admin-api.service';
+import { SubscriptionService } from '../../../../subscription-and-user-management/infrastructure/subscription-api.service';
+import { SubscriptionPlan } from '../../../../subscription-and-user-management/domain/model/subscription-plan.entity';
 import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
 import { TranslationService } from '../../../../i18n/translation.service';
 
 @Component({
-  selector: 'app-admin-field',
-  imports: [ReactiveFormsModule],
-  templateUrl: './admin-field.component.html',
+  selector: 'app-admin-access',
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './admin-access.component.html',
 })
-export class AdminFieldComponent implements OnInit {
+export class AdminAccessComponent implements OnInit {
   private readonly api = inject(AdminApiService);
+  private readonly plansApi = inject(SubscriptionService);
   private readonly fb = inject(FormBuilder);
-  private readonly t = inject(TranslationService);
+  private readonly paymentWarnings = new Map<number, { message: string; planType: string }>();
+  private readonly subscriptionUsers = signal<AdminUserDto[]>([]);
+  private reloadSequence = 0;
+  private dataLoaded = false;
+  private formInitialized = false;
+  readonly t = inject(TranslationService);
 
-  readonly plantations = signal<AdminPlantationDto[]>([]);
-  readonly growers = signal<AdminUserDto[]>([]);
+  readonly users = signal<AdminUserDto[]>([]);
+  readonly plans = signal<SubscriptionPlan[]>([]);
+  readonly subscriptions = signal<AdminSubscriptionDto[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly success = signal('');
-  readonly log = signal<string[]>([]);
-  /** Raw one-time credentials are kept only in component memory for physical setup. */
-  readonly gatewayCloudKey = signal('');
-  readonly iotBootstrapKey = signal('');
+  readonly cancelingUserId = signal<number | null>(null);
+  readonly creatingSubscriptionUserId = signal<number | null>(null);
 
   form = this.fb.nonNullable.group({
-    plantationName: ['', Validators.required],
-    hectares: [12, [Validators.required, Validators.min(0.1)]],
-    address: ['Pucallpa', Validators.required],
-    ownerUserId: [0],
-    sectorName: ['Sector Norte', Validators.required],
-    iotMac: ['', Validators.required],
-    gatewayMac: ['', Validators.required],
-    monitoringZoneId: [1, [Validators.required, Validators.min(1)]],
-    existingPlantationId: [0],
+    /** string values keep <select> simple; coerce on submit */
+    userId: ['', [Validators.required]],
+    planType: ['Seed', Validators.required],
+    amount: [149, [Validators.required, Validators.min(0.01)]],
   });
 
   ngOnInit(): void {
-    this.reloadPlantations();
+    this.reload();
   }
 
   get title(): string {
-    return this.t.translate('admin.field.title');
+    return this.t.translate('admin.access.title');
   }
   get subtitle(): string {
-    return this.t.translate('admin.field.subtitle');
+    return this.t.translate('admin.access.subtitle');
   }
-  get plantationBlock(): string {
-    return this.t.translate('admin.field.plantationBlock');
+  get userLabel(): string {
+    return this.t.translate('admin.access.user');
   }
-  get devicesBlock(): string {
-    return this.t.translate('admin.field.devicesBlock');
+  get planLabel(): string {
+    return this.t.translate('admin.access.plan');
   }
-  get existingLabel(): string {
-    return this.t.translate('admin.field.existing');
-  }
-  get createNewLabel(): string {
-    return this.t.translate('admin.field.createNew');
-  }
-  get nameLabel(): string {
-    return this.t.translate('admin.field.name');
-  }
-  get hectaresLabel(): string {
-    return this.t.translate('admin.field.hectares');
-  }
-  get addressLabel(): string {
-    return this.t.translate('admin.field.address');
-  }
-  get ownerLabel(): string {
-    return this.t.translate('admin.field.owner');
-  }
-  get sectorNameLabel(): string {
-    return this.t.translate('admin.field.sectorName');
-  }
-  get iotMacLabel(): string {
-    return this.t.translate('admin.field.iotMac');
-  }
-  get gatewayMacLabel(): string {
-    return this.t.translate('admin.field.gatewayMac');
-  }
-  get zoneIdLabel(): string {
-    return this.t.translate('admin.field.zoneId');
-  }
-  get logTitle(): string {
-    return this.t.translate('admin.field.logTitle');
+  get amountLabel(): string {
+    return this.t.translate('admin.access.amount');
   }
   get submitLabel(): string {
     return this.saving()
-      ? this.t.translate('admin.field.running')
-      : this.t.translate('admin.field.run');
+      ? this.t.translate('admin.access.activating')
+      : this.t.translate('admin.access.activate');
   }
-  get fieldHint(): string {
-    return this.t.translate('admin.field.hint');
+  get help(): string {
+    return this.t.translate('admin.access.help');
+  }
+  get plansTitle(): string {
+    return this.t.translate('admin.access.plansTitle');
+  }
+  get plansHint(): string {
+    return this.t.translate('admin.access.plansHint');
+  }
+  get userPlaceholder(): string {
+    return this.t.translate('admin.access.userPlaceholder');
   }
 
-  tr(key: string): string {
-    return this.t.translate(key);
+  roleLabel(role: string): string {
+    const r = (role || '').toLowerCase();
+    if (r.includes('admin')) return this.t.translate('admin.users.role.admin');
+    if (r.includes('grower')) return this.t.translate('admin.users.role.grower');
+    return this.t.translate('admin.users.role.agronomist');
   }
 
-  private pushLog(line: string): void {
-    this.log.update((rows) => [...rows, line]);
+  /** Human-readable option label (never raw ids). */
+  formatUserOption(u: AdminUserDto): string {
+    const name = (u.fullName || '').trim();
+    const username = (u.username || '').trim();
+    const role = this.roleLabel(u.role);
+    if (name && username && name.toLowerCase() !== username.toLowerCase()) {
+      return `${name} · ${username} · ${role}`;
+    }
+    if (name) return `${name} · ${role}`;
+    if (username) return `${username} · ${role}`;
+    return role;
   }
 
-  copyKey(value: string): void {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(value);
+  displayUserName(u: AdminUserDto | undefined, fallbackId?: number): string {
+    if (!u) return fallbackId ? String(fallbackId) : '';
+    return (u.fullName || u.username || '').trim() || String(fallbackId ?? '');
+  }
+
+  userFor(subscription: AdminSubscriptionDto): AdminUserDto | undefined {
+    return this.subscriptionUsers().find((user) => user.id === subscription.userId);
+  }
+
+  canSelectPendingSubscription(subscription: AdminSubscriptionDto): boolean {
+    const userId = subscription.userId;
+    return (
+      !!userId &&
+      this.dataLoaded &&
+      this.users().some((user) => user.id === userId) &&
+      this.subscriptionStatus(subscription) === 'pending' &&
+      this.hasUnambiguousSubscriptions(userId) &&
+      this.subscriptionForUser(userId) === subscription
+    );
+  }
+
+  selectPendingSubscription(subscription: AdminSubscriptionDto): void {
+    if (!this.canSelectPendingSubscription(subscription)) return;
+    const plan = this.planForSubscription(subscription);
+    this.form.patchValue({
+      userId: String(subscription.userId),
+      planType: plan?.id ?? '',
+      amount: plan?.priceMonthly ?? 0,
+    });
+  }
+
+  get selectedUserId(): number {
+    return Number(this.form.controls.userId.value);
+  }
+
+  reload(clearError = true, paymentUserId?: number): void {
+    const sequence = ++this.reloadSequence;
+    this.loading.set(true);
+    if (clearError && !this.paymentWarnings.size) this.error.set('');
+    forkJoin({
+      users: this.api.listUsers(),
+      plans: this.plansApi.getPlans(),
+    })
+      .pipe(
+        switchMap(({ users, plans }) =>
+          this.api
+            .listSubscriptionsForUsers(users)
+            .pipe(map((subscriptions) => ({ users, plans, subscriptions }))),
+        ),
+        throwIfEmpty(() => null),
+        finalize(() => {
+          if (sequence === this.reloadSequence) this.loading.set(false);
+        }),
+      )
+      .subscribe({
+        next: ({ users, subscriptions, plans }) => {
+          if (sequence !== this.reloadSequence) return;
+          const operable = users.filter((u) => {
+            const r = (u.role || '').toLowerCase();
+            return !r.includes('admin');
+          });
+          this.subscriptionUsers.set(users);
+          this.users.set(operable);
+          this.subscriptions.set(subscriptions);
+          this.plans.set(plans);
+          this.dataLoaded = true;
+          for (const [userId, warning] of this.paymentWarnings) {
+            const subscription = this.subscriptionForUser(userId);
+            if (
+              this.hasUnambiguousSubscriptions(userId) &&
+              subscription &&
+              this.isActive(userId) &&
+              this.planForSubscription(subscription)?.id === warning.planType
+            )
+              this.paymentWarnings.delete(userId);
+          }
+          if (paymentUserId !== undefined) {
+            const warning = this.paymentWarnings.get(paymentUserId);
+            if (warning) {
+              this.error.set(warning.message);
+              this.success.set('');
+            } else {
+              const user = users.find((item) => item.id === paymentUserId);
+              this.error.set('');
+              this.success.set(
+                this.t
+                  .translate('admin.access.paymentSubmitted')
+                  .replace('{{name}}', this.displayUserName(user, paymentUserId)),
+              );
+            }
+          }
+          const current = Number(this.form.controls.userId.value);
+          if (!operable.some((u) => u.id === current)) {
+            this.form.patchValue({ userId: operable[0] ? String(operable[0].id) : '' });
+          }
+          const selectedPlan = plans.find((plan) => plan.id === this.form.controls.planType.value);
+          if (!selectedPlan) {
+            this.form.patchValue({
+              planType: plans[0]?.id ?? '',
+              amount: plans[0]?.priceMonthly ?? 0,
+            });
+          } else if (!this.formInitialized) {
+            this.form.patchValue({ amount: selectedPlan.priceMonthly });
+          }
+          this.formInitialized = true;
+        },
+        error: (e) => {
+          if (sequence !== this.reloadSequence) return;
+          this.dataLoaded = false;
+          this.subscriptions.set([]);
+          this.subscriptionUsers.set([]);
+          const warning =
+            paymentUserId === undefined ? undefined : this.paymentWarnings.get(paymentUserId);
+          if (warning) this.error.set(warning.message);
+          const loadError = getApiErrorMessage(e, this.t.translate('admin.access.errorLoad'));
+          this.error.set(this.error() ? `${this.error()} ${loadError}` : loadError);
+          this.success.set('');
+        },
+      });
+  }
+
+  onPlanChange(): void {
+    const type = this.form.controls.planType.value;
+    const plan = this.plans().find((p) => p.id === type || p.name === type);
+    if (plan?.priceMonthly !== undefined) {
+      this.form.patchValue({ amount: plan.priceMonthly });
     }
   }
 
-  acknowledgeCredentials(): void {
-    this.gatewayCloudKey.set('');
-    this.iotBootstrapKey.set('');
+  subscriptionStatus(subscription: AdminSubscriptionDto): string {
+    return (subscription.status || '').trim().toLowerCase();
   }
 
-  reloadPlantations(): void {
-    this.loading.set(true);
+  private planForSubscription(subscription: AdminSubscriptionDto): SubscriptionPlan | undefined {
+    const findPlan = (value: string | undefined) => {
+      const normalized = value?.trim().toLowerCase();
+      return normalized
+        ? this.plans().find(
+            (plan) =>
+              plan.id.toLowerCase() === normalized || plan.name.toLowerCase() === normalized,
+          )
+        : undefined;
+    };
+    const typePlan = findPlan(subscription.planType);
+    const namePlan = findPlan(subscription.planName);
+    if (
+      (subscription.planType?.trim() && !typePlan) ||
+      (subscription.planName?.trim() && !namePlan)
+    )
+      return undefined;
+    if (typePlan && namePlan && typePlan.id !== namePlan.id) return undefined;
+    return typePlan || namePlan;
+  }
+
+  private subscriptionTimestamp(subscription: AdminSubscriptionDto): number {
+    const created = Date.parse(subscription.createdAt || '');
+    if (Number.isFinite(created)) return created;
+    const started = Date.parse(subscription.startDate || '');
+    return Number.isFinite(started) ? started : Number.NEGATIVE_INFINITY;
+  }
+
+  private hasUnambiguousSubscriptions(userId: number): boolean {
+    const subscriptions = this.subscriptions().filter(
+      (subscription) => subscription.userId === userId,
+    );
+    if (subscriptions.length < 2) return true;
+    const dates = subscriptions.map((subscription) => this.subscriptionTimestamp(subscription));
+    return dates.every(Number.isFinite) && new Set(dates).size === dates.length;
+  }
+
+  subscriptionForUser(userId: number): AdminSubscriptionDto | undefined {
+    return this.subscriptions()
+      .filter((subscription) => subscription.userId === userId)
+      .sort((a, b) => this.subscriptionTimestamp(b) - this.subscriptionTimestamp(a))[0];
+  }
+
+  isActive(userId: number): boolean {
+    return this.subscriptionStatus(this.subscriptionForUser(userId) || {}) === 'active';
+  }
+
+  isCancelled(userId: number): boolean {
+    const status = this.subscriptionStatus(this.subscriptionForUser(userId) || {});
+    return status === 'cancelled' || status === 'canceled';
+  }
+
+  canCreateRenewalSubscription(userId: number): boolean {
+    const planType = this.form.controls.planType.value;
+    return (
+      this.dataLoaded &&
+      !this.loading() &&
+      !this.saving() &&
+      this.creatingSubscriptionUserId() === null &&
+      this.cancelingUserId() === null &&
+      this.selectedUserId === userId &&
+      this.users().some((user) => user.id === userId) &&
+      this.hasUnambiguousSubscriptions(userId) &&
+      this.isCancelled(userId) &&
+      !this.paymentWarnings.has(userId) &&
+      this.plans().some((plan) => plan.id === planType && plan.isActive !== false)
+    );
+  }
+
+  createRenewalSubscription(userId: number): void {
+    if (!this.canCreateRenewalSubscription(userId)) return;
+    const planType = this.form.controls.planType.value;
+    this.creatingSubscriptionUserId.set(userId);
+    this.error.set('');
+    this.success.set('');
     this.api
-      .listPlantations()
+      .createSubscription(userId, planType)
       .pipe(
-        catchError(() => of([] as AdminPlantationDto[])),
-        finalize(() => this.loading.set(false)),
+        take(1),
+        throwIfEmpty(() => null),
+        finalize(() => this.creatingSubscriptionUserId.set(null)),
       )
-      .subscribe((rows) => {
-        this.plantations.set(rows);
-        if (rows[0] && !this.form.controls.existingPlantationId.value) {
-          this.form.patchValue({ existingPlantationId: rows[0].id });
-        }
-      });
-
-    this.api
-      .listGrowers()
-      .pipe(catchError(() => of([] as AdminUserDto[])))
-      .subscribe((rows) => {
-        this.growers.set(rows);
-        if (rows[0] && !this.form.controls.ownerUserId.value) {
-          this.form.patchValue({ ownerUserId: rows[0].id });
-        }
+      .subscribe({
+        next: (subscription) => {
+          const responsePlan = subscription ? this.planForSubscription(subscription) : undefined;
+          if (
+            !subscription ||
+            this.subscriptionStatus(subscription) !== 'pending' ||
+            (subscription.userId !== undefined && subscription.userId !== userId) ||
+            responsePlan?.id !== planType
+          ) {
+            this.error.set(this.t.translate('admin.access.errorActivate'));
+            this.reload(false);
+            return;
+          }
+          const user = this.users().find((item) => item.id === userId);
+          this.success.set(
+            this.t
+              .translate('admin.access.reactivationSubmitted')
+              .replace('{{name}}', this.displayUserName(user, userId)),
+          );
+          this.reload(false);
+        },
+        error: (error) => {
+          this.error.set(getApiErrorMessage(error, this.t.translate('admin.access.errorActivate')));
+          this.reload(false);
+        },
       });
   }
 
-  runSetup(): void {
+  cancelSubscription(userId: number): void {
+    const user = this.users().find((item) => item.id === userId);
+    if (
+      !this.dataLoaded ||
+      this.loading() ||
+      this.saving() ||
+      this.creatingSubscriptionUserId() !== null ||
+      !user ||
+      !this.hasUnambiguousSubscriptions(userId) ||
+      !this.isActive(userId) ||
+      this.cancelingUserId() !== null
+    )
+      return;
+    const confirmation = this.t
+      .translate('admin.access.cancelConfirm')
+      .replace('{{name}}', this.displayUserName(user, userId));
+    if (typeof window !== 'undefined' && !window.confirm(confirmation)) return;
+    this.cancelingUserId.set(userId);
+    this.error.set('');
+    this.success.set('');
+    this.api
+      .cancelSubscription(userId)
+      .pipe(finalize(() => this.cancelingUserId.set(null)))
+      .subscribe({
+        next: () => {
+          this.success.set(this.t.translate('admin.access.cancelSubmitted'));
+          this.reload(false);
+        },
+        error: (error) =>
+          this.error.set(getApiErrorMessage(error, this.t.translate('admin.access.cancelError'))),
+      });
+  }
+
+  submit(): void {
+    if (
+      this.saving() ||
+      this.loading() ||
+      this.creatingSubscriptionUserId() !== null ||
+      this.cancelingUserId() !== null
+    )
+      return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    const v = this.form.getRawValue();
-    if (v.existingPlantationId <= 0 && !v.ownerUserId) {
-      this.error.set(this.t.translate('admin.field.ownerRequired'));
+    const raw = this.form.getRawValue();
+    const userId = Number(raw.userId);
+    const planType = raw.planType;
+    const amount = Number(raw.amount);
+    const warning = this.paymentWarnings.get(userId);
+    if (warning) {
+      this.error.set(warning.message);
+      return;
+    }
+    if (
+      !this.dataLoaded ||
+      !Number.isSafeInteger(userId) ||
+      userId <= 0 ||
+      !this.users().some((user) => user.id === userId) ||
+      !this.plans().some((plan) => plan.id === planType) ||
+      !this.hasUnambiguousSubscriptions(userId)
+    ) {
+      this.error.set(this.t.translate('admin.access.errorActivate'));
+      return;
+    }
+    if (this.isActive(userId)) {
+      this.error.set(this.t.translate('admin.access.alreadyActive'));
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      this.error.set(this.t.translate('admin.access.errorActivate'));
+      return;
+    }
+    const existing = this.subscriptionForUser(userId);
+    if (
+      existing &&
+      (this.subscriptionStatus(existing) !== 'pending' ||
+        this.planForSubscription(existing)?.id !== planType)
+    ) {
+      this.error.set(this.t.translate('admin.access.errorActivate'));
       return;
     }
     this.saving.set(true);
     this.error.set('');
     this.success.set('');
-    this.log.set([]);
-    this.gatewayCloudKey.set('');
-    this.iotBootstrapKey.set('');
+    this.paymentWarnings.set(userId, {
+      message: this.t.translate('admin.access.paymentUncertain'),
+      planType,
+    });
 
-    const ensurePlantation$ =
-      v.existingPlantationId > 0
-        ? of(
-            this.plantations().find((p) => p.id === v.existingPlantationId) ||
-              ({ id: v.existingPlantationId } as AdminPlantationDto),
-          ).pipe(
-            switchMap((p) => {
-              this.pushLog(
-                this.t
-                  .translate('admin.field.log.reusePlantation')
-                  .replace('{{id}}', String(p.id)),
-              );
-              return of(p);
-            }),
-          )
-        : this.api
-            .createPlantation({
-              name: v.plantationName.trim(),
-              hectares: v.hectares,
-              address: v.address.trim(),
-              palmGrowerId: Number(v.ownerUserId),
-            })
-            .pipe(
-              switchMap((p) => {
-                this.pushLog(
-                  this.t
-                    .translate('admin.field.log.createdPlantation')
-                    .replace('{{id}}', String(p.id)),
-                );
-                return of(p);
-              }),
-            );
-
-    ensurePlantation$
+    const createOrReuse = existing ? of(existing) : this.api.createSubscription(userId, planType);
+    createOrReuse
       .pipe(
-        switchMap((plantation) => {
-          const plantationId = plantation.id;
-          const ownerUserId = plantation.palmGrowerId || plantation.ownerId || Number(v.ownerUserId);
-          if (!ownerUserId) {
-            throw new Error(this.t.translate('admin.field.ownerRequired'));
+        take(1),
+        throwIfEmpty(() => null),
+        switchMap((subscription) => {
+          if (
+            !existing &&
+            (!subscription ||
+              (subscription.userId !== undefined && subscription.userId !== userId) ||
+              (subscription.status !== undefined &&
+                this.subscriptionStatus(subscription) !== 'pending') ||
+              ((subscription.planType || subscription.planName) &&
+                this.planForSubscription(subscription)?.id !== planType))
+          ) {
+            return throwError(() => null);
           }
-          return this.api.getSubscriptionForUser(ownerUserId).pipe(
-            switchMap((subscription) => {
-              if (subscription.status.toLowerCase() !== 'active') {
-                throw new Error(
-                  this.t.translate('admin.field.subscriptionInactive'),
-                );
-              }
-              return this.api
-                .assignSector(plantationId, {
-                  // The sector exists independently; the IoT is linked in DeviceService.
-                  iotDeviceMacAddress: null,
-                  sectorName: v.sectorName.trim(),
-                })
-                .pipe(
-              catchError((e) => {
-                this.pushLog(
-                  `${this.t.translate('admin.field.log.sectorSkip')} ${getApiErrorMessage(e, '')}`.trim(),
-                );
-                throw e;
-              }),
-              switchMap((sector) => {
-                if (!sector.id) {
-                  throw new Error('The sector registration did not return a sector id.');
-                }
-                this.pushLog(this.t.translate('admin.field.log.sectorOk'));
-                return this.api
-                  .registerEdgeGateway(v.gatewayMac.trim(), ownerUserId, v.monitoringZoneId)
-                  .pipe(
-                  catchError((e) => {
-                    this.pushLog(
-                      `${this.t.translate('admin.field.log.gatewaySkip')} ${getApiErrorMessage(e, '')}`.trim(),
-                    );
-                    throw e;
-                  }),
-                    map((gateway) => {
-                      this.gatewayCloudKey.set(gateway.cloudKey);
-                      this.pushLog(this.t.translate('admin.field.log.gatewayOk'));
-                      return { plantationId, ownerUserId, sectorId: sector.id };
-                    }),
-                  );
-              }),
-              switchMap((context) => {
-                return this.api
-                  .registerIotDevice(v.gatewayMac.trim(), {
-                    iotMac: v.iotMac.trim(),
-                    ownerUserId: context.ownerUserId,
-                    plantationId: context.plantationId,
-                    sectorId: context.sectorId,
-                  })
-                  .pipe(
-                    catchError((e) => {
-                      this.pushLog(
-                        `${this.t.translate('admin.field.log.iotSkip')} ${getApiErrorMessage(e, '')}`.trim(),
-                      );
-                      throw e;
-                    }),
-                    map((iot) => {
-                      this.iotBootstrapKey.set(iot.bootstrapKey);
-                      this.pushLog(this.t.translate('admin.field.log.iotOk'));
-                      return context.plantationId;
-                    }),
-                  );
-                  }),
-                );
-            }),
+          return this.api.processPayment(userId, amount).pipe(
+            take(1),
+            throwIfEmpty(() => null),
           );
         }),
-        finalize(() => {
-          this.saving.set(false);
-          this.reloadPlantations();
-        }),
+        finalize(() => this.saving.set(false)),
       )
       .subscribe({
-        next: (plantationId) => {
-          this.success.set(
-            this.t
-              .translate('admin.field.done')
-              .replace('{{id}}', String(plantationId))
-              .replace('{{mac}}', v.iotMac.trim()),
-          );
+        next: () => {
+          this.reload(false, userId);
         },
-        error: (e) =>
-          this.error.set(getApiErrorMessage(e, this.t.translate('admin.field.error'))),
+        error: (e) => {
+          const uncertain = this.t.translate('admin.access.paymentUncertain');
+          const detail = getApiErrorMessage(e, '');
+          const warning = detail ? `${uncertain} ${detail}` : uncertain;
+          this.paymentWarnings.set(userId, { message: warning, planType });
+          this.error.set(warning);
+          this.reload(false);
+        },
       });
   }
 }

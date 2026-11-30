@@ -1,6 +1,8 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
+import { interval } from 'rxjs';
 import { environment } from '../../../../../environments/environment';
 import { CropMonitoringDashboardStore } from '../../../application/crop-monitoring-dashboard.store';
 import { TranslationService } from '../../../../i18n/translation.service';
@@ -14,6 +16,7 @@ export class DashboardComponent implements OnInit {
   readonly store = inject(CropMonitoringDashboardStore);
   private readonly router = inject(Router);
   private readonly t = inject(TranslationService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly features = environment.features;
 
   get headingText(): string {
@@ -164,6 +167,9 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.loadAll();
+    interval(30_000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.store.refreshGateways());
   }
 
   refresh(): void {

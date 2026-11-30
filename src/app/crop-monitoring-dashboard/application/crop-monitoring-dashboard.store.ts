@@ -292,4 +292,14 @@ export class CropMonitoringDashboardStore {
           this.error.set(getApiErrorMessage(err, this.t.translate('dashboard.error.load'))),
       });
   }
+
+  refreshGateways(): void {
+    if (!environment.features.iotStatus) return;
+    this.edgeGatewayService
+      .listGateways()
+      .pipe(catchError(() => of(null)))
+      .subscribe((gateways) => {
+        if (gateways) this.gateways.set(gateways);
+      });
+  }
 }

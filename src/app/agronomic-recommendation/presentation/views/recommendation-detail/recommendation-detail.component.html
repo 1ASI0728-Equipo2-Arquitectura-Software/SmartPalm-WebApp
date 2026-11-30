@@ -80,6 +80,80 @@
           {{ store.recommendationActionSuccess() }}
         </div>
         }
+
+        <!-- Grower AI Plain-Language Explanation -->
+        @if (!store.isAgronomist() && rec.status === 'published') {
+        <div class="mt-6 border-t pt-6" style="border-color: var(--color-border-subtle)">
+          <button
+            type="button"
+            (click)="explainWithAi()"
+            [disabled]="explanationLoading()"
+            class="inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+            style="background: var(--color-brand-primary); color: var(--color-text-inverse)"
+          >
+            ✦ {{ explanationLoading() ? aiExplainingLabel : aiExplainBtnLabel }}
+          </button>
+
+          @if (explanationError()) {
+          <div class="mt-4 rounded-2xl border px-4 py-3 text-sm" style="background: var(--color-danger-10); color: var(--color-danger); border-color: var(--color-danger)">
+            {{ explanationError() }}
+          </div>
+          }
+
+          @if (explanation(); as exp) {
+          <div class="mt-4 flex flex-col gap-4 rounded-2xl border px-5 py-5" style="border-color: var(--color-brand-primary); background: var(--color-bg-soft-2)">
+            <span class="w-fit rounded-full px-3 py-1 text-xs font-semibold" style="background: var(--color-emerald-15); color: var(--color-brand-primary)">
+              ✦ {{ aiBadgeLabel }}
+            </span>
+
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ aiWhatLabel }}</h3>
+              <p class="mt-1 text-sm leading-6" style="color: var(--color-text-primary)">{{ exp.explanation.whatWasRecommended }}</p>
+            </div>
+
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ aiWhyLabel }}</h3>
+              <p class="mt-1 text-sm leading-6" style="color: var(--color-text-primary)">{{ exp.explanation.why }}</p>
+            </div>
+
+            @if (exp.explanation.whatIsUnclear) {
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ aiUnclearLabel }}</h3>
+              <p class="mt-1 text-sm leading-6" style="color: var(--color-text-secondary)">{{ exp.explanation.whatIsUnclear }}</p>
+            </div>
+            }
+
+            @if (exp.explanation.questionsForAgronomist.length) {
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted)">{{ aiQuestionsLabel }}</h3>
+              <ul class="mt-1 list-disc space-y-1 pl-4 text-sm" style="color: var(--color-text-primary)">
+                @for (q of exp.explanation.questionsForAgronomist; track $index) {
+                <li>{{ q }}</li>
+                }
+              </ul>
+            </div>
+            }
+
+            @if (exp.sources.length) {
+            <div class="border-t pt-3 text-xs" style="border-color: var(--color-border-subtle); color: var(--color-text-muted)">
+              <strong>{{ aiSourcesLabel }}:</strong>
+              @for (s of exp.sources; track s.id; let last = $last) {
+              <span>{{ s.type }} #{{ s.id }}@if (!last) {, }</span>
+              }
+            </div>
+            }
+
+            @if (exp.limitations.length) {
+            <ul class="list-disc space-y-1 pl-4 text-xs" style="color: var(--color-text-muted)">
+              @for (lim of exp.limitations; track $index) {
+              <li>{{ lim }}</li>
+              }
+            </ul>
+            }
+          </div>
+          }
+        </div>
+        }
       </div>
 
       <div class="rounded-[1.75rem] border px-6 py-6" style="background: var(--color-bg-surface); border-color: var(--color-border-subtle); box-shadow: var(--shadow-card)">

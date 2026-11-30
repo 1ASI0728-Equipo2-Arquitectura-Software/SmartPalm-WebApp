@@ -76,9 +76,20 @@ export class RecommendationFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.prepareForm();
-    const initialSector = this.store.listSectorId();
+    const navState = (typeof history !== 'undefined' ? history.state : {}) as {
+      prefillSectorId?: number;
+      prefillTitle?: string;
+      prefillDescription?: string;
+    };
+    const initialSector = Number(navState?.prefillSectorId) || this.store.listSectorId();
     if (initialSector > 0) {
       this.form.controls.sectorId.setValue(initialSector);
+    }
+    if (navState?.prefillTitle) {
+      this.form.controls.title.setValue(String(navState.prefillTitle));
+    }
+    if (navState?.prefillDescription) {
+      this.form.controls.description.setValue(String(navState.prefillDescription));
     }
 
     const agronomistId = Number(this.auth?.currentUser?.id ?? 0);

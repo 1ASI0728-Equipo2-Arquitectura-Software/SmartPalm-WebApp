@@ -1,8 +1,12 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AgronomicRecommendationStore } from '../../../application/agronomic-recommendation.store';
 import { TranslationService } from '../../../../i18n/translation.service';
+import { getApiErrorMessage } from '../../../../shared/infrastructure/api-error-message';
+import { AiAssistantApiService } from '../../../../ai-assistant/infrastructure/ai-assistant-api.service';
+import { RecommendationExplanationResult } from '../../../../ai-assistant/domain/model/ai-assistant.models';
 
 @Component({
   selector: 'app-recommendation-detail',
@@ -13,6 +17,11 @@ export class RecommendationDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly store = inject(AgronomicRecommendationStore);
   private readonly t = inject(TranslationService);
+  private readonly aiApi = inject(AiAssistantApiService, { optional: true });
+
+  readonly explanationLoading = signal(false);
+  readonly explanationError = signal('');
+  readonly explanation = signal<RecommendationExplanationResult | null>(null);
 
   readonly priorityColors: Record<string, string> = {
     critical: 'var(--color-danger)',
@@ -46,6 +55,15 @@ export class RecommendationDetailComponent implements OnInit {
   get createdLabel(): string { return this.t.translate('rec.detail.created'); }
   get agronomistFallback(): string { return this.t.translate('rec.detail.agronomistFallback'); }
   get idLabel(): string { return this.t.translate('rec.detail.id'); }
+  get aiExplainBtnLabel(): string { return this.t.translate('rec.detail.ai.explainBtn'); }
+  get aiExplainingLabel(): string { return this.t.translate('rec.detail.ai.explaining'); }
+  get aiBadgeLabel(): string { return this.t.translate('rec.detail.ai.badge'); }
+  get aiWhatLabel(): string { return this.t.translate('rec.detail.ai.what'); }
+  get aiWhyLabel(): string { return this.t.translate('rec.detail.ai.why'); }
+  get aiUnclearLabel(): string { return this.t.translate('rec.detail.ai.unclear'); }
+  get aiQuestionsLabel(): string { return this.t.translate('rec.detail.ai.questions'); }
+  get aiSourcesLabel(): string { return this.t.translate('rec.detail.ai.sources'); }
+  get aiLimitationsLabel(): string { return this.t.translate('rec.detail.ai.limitations'); }
 
   typeLabel(type: string): string {
     const key = type?.toLowerCase() === 'general' ? 'rec.detail.type.general' : 'rec.detail.type.sector';
@@ -90,5 +108,23 @@ export class RecommendationDetailComponent implements OnInit {
     const rec = this.store.recommendationDetail();
     if (!rec) return;
     this.store.publishRecommendation(rec.id).subscribe();
+  }
+
+  explainWithAi(): void {
+    const rec = this.store.recommendationDetail();
+    if (!rec || !this.aiApi) return;
+    this.explanationLoading.set(true);
+    this.explanationError.set('');
+    this.explanation.set(null);
+    this.aiApi
+      .explainRecommendation(rec.id)
+      .pipe(finalize(() => this.explanationLoading.set(false)))
+      .subscribe({
+        next: (result) => this.explanation.set(result),
+        error: (err: unknown) =>
+          this.explanationError.set(
+            getApiErrorMessage(err, this.t.translate('rec.detail.ai.error')),
+          ),
+      });
   }
 }

@@ -27,6 +27,7 @@
       "admin": "Administrador"
     },
     "monitoring": "Monitoreo",
+    "visits": "Visitas e Inspecciones",
     "interventions": "Intervenciones"
   },
   "login": {
@@ -1542,6 +1543,27 @@
       "load": "No se pudieron cargar las intervenciones.",
       "create": "No se pudo registrar la intervención.",
       "invalidDate": "Fecha de ejecución no válida."
+    }
+  },
+  "agronomist": {
+    "backDashboard": "Volver al panel de control",
+    "plantations": {
+      "title": "Cartera de plantaciones",
+      "subtitle": "Consulta las plantaciones afiliadas a tu cuenta, sus sectores y accede directamente a sus operaciones.",
+      "empty": "Aún no tienes plantaciones afiliadas asignadas por el administrador.",
+      "sectors": "Sectores",
+      "noSectors": "Sin sectores registrados.",
+      "goVisits": "Visitas e inspecciones",
+      "goInterventions": "Intervenciones",
+      "goReports": "Reportes técnicos"
+    },
+    "visits": {
+      "title": "Visitas e inspecciones de campo",
+      "subtitle": "Planifica tus visitas técnicas, inicia la jornada en campo y registra inspecciones con observaciones."
+    },
+    "reports": {
+      "title": "Reportes técnicos",
+      "subtitle": "Redacta, edita borradores y publica reportes técnicos por sector para tus productores."
     }
   }
 }

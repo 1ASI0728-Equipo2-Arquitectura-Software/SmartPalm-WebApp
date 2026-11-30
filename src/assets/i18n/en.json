@@ -27,6 +27,7 @@
     },
     "devices": "Devices",
     "monitoring": "Monitoring",
+    "visits": "Visits & Inspections",
     "interventions": "Interventions"
   },
   "login": {
@@ -1542,6 +1543,27 @@
       "load": "Could not load interventions.",
       "create": "Could not register the intervention.",
       "invalidDate": "Invalid execution date."
+    }
+  },
+  "agronomist": {
+    "backDashboard": "Back to dashboard",
+    "plantations": {
+      "title": "Plantation portfolio",
+      "subtitle": "Review your affiliated plantations, their monitoring sectors, and jump directly to their field operations.",
+      "empty": "You have no affiliated plantations assigned by an administrator yet.",
+      "sectors": "Sectors",
+      "noSectors": "No sectors registered.",
+      "goVisits": "Visits & inspections",
+      "goInterventions": "Interventions",
+      "goReports": "Technical reports"
+    },
+    "visits": {
+      "title": "Field visits & inspections",
+      "subtitle": "Plan your technical visits, start fieldwork, and register inspections with detailed observations."
+    },
+    "reports": {
+      "title": "Technical reports",
+      "subtitle": "Draft, edit, and publish technical reports by sector for your growers."
     }
   }
 }

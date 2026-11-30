@@ -592,6 +592,28 @@ export class AdminApiService {
       .pipe(map((rows) => rows ?? []));
   }
 
+  listPlantationAffiliations(plantationId: number): Observable<AffiliationDto[]> {
+    return this.http
+      .get<AffiliationDto[]>(`${this.base}/plantations/${plantationId}/agronomist-affiliations`)
+      .pipe(map((rows) => rows ?? []));
+  }
+
+  detachAffiliation(agronomistId: number, plantationId: number): Observable<void> {
+    return this.http.delete<void>(
+      `${this.base}/agronomists/${agronomistId}/plantation-affiliations/${plantationId}`,
+    );
+  }
+
+  deleteAdminPlantation(plantationId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/admin/plantations/${plantationId}`);
+  }
+
+  removeAdminSector(plantationId: number, sectorId: number): Observable<unknown> {
+    return this.http.delete(
+      `${this.base}/admin/plantations/${plantationId}/sectors/${sectorId}`,
+    );
+  }
+
   // ── Sensor Thresholds ──────────────────────────────────
   getAdminDeviceThresholds(deviceMac: string): Observable<AdminThresholdDto[]> {
     return this.http

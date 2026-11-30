@@ -61,6 +61,33 @@
         [style.border]="activeTab() === 'published' ? '1px solid var(--color-border-subtle)' : '1px solid transparent'">
         {{ tabPublishedLabel }}
       </button>
+
+      @if (activeScope() === 'sector' && plantations().length > 0) {
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <select
+          [value]="selectedPlantationId()"
+          (change)="onPlantationChange($any($event.target).value)"
+          class="rounded-xl border px-3 py-2 text-sm"
+          style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+        >
+          @for (p of plantations(); track p.id) {
+            <option [value]="p.id" [selected]="p.id === selectedPlantationId()">#{{ p.id }} · {{ p.name }}</option>
+          }
+        </select>
+        @if (sectors().length > 0) {
+        <select
+          [value]="selectedSectorId()"
+          (change)="onSectorChange($any($event.target).value)"
+          class="rounded-xl border px-3 py-2 text-sm"
+          style="border-color: var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary)"
+        >
+          @for (s of sectors(); track s.id) {
+            <option [value]="s.id" [selected]="s.id === selectedSectorId()">Sector #{{ s.id }} · {{ s.name }}</option>
+          }
+        </select>
+        }
+      </div>
+      }
     </div>
 
     @if (store.recommendationsLoading()) {

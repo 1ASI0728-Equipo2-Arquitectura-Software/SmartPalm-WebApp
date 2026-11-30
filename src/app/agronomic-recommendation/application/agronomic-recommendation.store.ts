@@ -120,8 +120,9 @@ export class AgronomicRecommendationStore {
       return;
     }
 
+    const knownSectorId = this.listSectorId() || undefined;
     this.recommendationService
-      .getById(id)
+      .getById(id, knownSectorId)
       .pipe(finalize(() => this.recommendationDetailLoading.set(false)))
       .subscribe({
         next: (rec) => this.recommendationDetail.set(rec),
@@ -136,7 +137,8 @@ export class AgronomicRecommendationStore {
     this.recommendationActionLoading.set('approve');
     this.recommendationActionError.set('');
     this.recommendationActionSuccess.set('');
-    return this.recommendationService.approve(id).pipe(
+    const knownSectorId = this.recommendationDetail()?.sectorId ?? (this.listSectorId() || undefined);
+    return this.recommendationService.approve(id, knownSectorId).pipe(
       tap({
         next: (rec) => {
           this.recommendationDetail.set(rec);
@@ -155,7 +157,8 @@ export class AgronomicRecommendationStore {
     this.recommendationActionLoading.set('publish');
     this.recommendationActionError.set('');
     this.recommendationActionSuccess.set('');
-    return this.recommendationService.publish(id).pipe(
+    const knownSectorId = this.recommendationDetail()?.sectorId ?? (this.listSectorId() || undefined);
+    return this.recommendationService.publish(id, knownSectorId).pipe(
       tap({
         next: (rec) => {
           this.recommendationDetail.set(rec);
@@ -193,6 +196,14 @@ export class AgronomicRecommendationStore {
     };
     return this.recommendationService.create(payload).pipe(
       tap({
+        next: (rec) => {
+          this.listScope.set(payload.scope ?? 'sector');
+          if (payload.scope !== 'general' && payload.sectorId && payload.sectorId > 0) {
+            this.listSectorId.set(payload.sectorId);
+          } else if (rec.sectorId && rec.sectorId > 0) {
+            this.listSectorId.set(rec.sectorId);
+          }
+        },
         error: (err: unknown) =>
           this.recommendationFormError.set(
             getApiErrorMessage(err, this.t.translate('rec.error.create')),

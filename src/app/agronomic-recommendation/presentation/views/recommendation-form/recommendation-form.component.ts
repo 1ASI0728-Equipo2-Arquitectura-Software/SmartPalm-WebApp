@@ -1,10 +1,15 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { environment } from '../../../../../environments/environment';
+import { catchError, of } from 'rxjs';
 import { AgronomicRecommendationStore } from '../../../application/agronomic-recommendation.store';
 import { TranslationService } from '../../../../i18n/translation.service';
 import { RecommendationScope } from '../../../domain/model/recommendation.entity';
+import {
+  AgronomistOperationsApiService,
+  AgronomistPlantationDto,
+} from '../../../../field-technical-management/infrastructure/agronomist-operations-api.service';
+import { AuthService } from '../../../../shared/infrastructure/auth.service';
 
 @Component({
   selector: 'app-recommendation-form',
@@ -16,6 +21,15 @@ export class RecommendationFormComponent implements OnInit {
   private readonly router = inject(Router);
   readonly store = inject(AgronomicRecommendationStore);
   private readonly t = inject(TranslationService);
+  private readonly operationsApi = inject(AgronomistOperationsApiService, { optional: true });
+  private readonly auth = inject(AuthService, { optional: true });
+
+  readonly plantations = signal<AgronomistPlantationDto[]>([]);
+  readonly selectedPlantationId = signal(0);
+  readonly sectors = computed(() => {
+    const p = this.plantations().find((x) => x.id === this.selectedPlantationId());
+    return p?.sectors ?? [];
+  });
 
   readonly defaultSectorId = 0;
 
@@ -62,6 +76,37 @@ export class RecommendationFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.prepareForm();
+    const initialSector = this.store.listSectorId();
+    if (initialSector > 0) {
+      this.form.controls.sectorId.setValue(initialSector);
+    }
+
+    const agronomistId = Number(this.auth?.currentUser?.id ?? 0);
+    if (this.operationsApi && agronomistId > 0) {
+      this.operationsApi
+        .listAffiliatedPlantations(agronomistId)
+        .pipe(catchError(() => of([] as AgronomistPlantationDto[])))
+        .subscribe((rows) => {
+          this.plantations.set(rows);
+          if (!rows.length) return;
+          const matchingPlantation =
+            (initialSector > 0
+              ? rows.find((p) => (p.sectors ?? []).some((s) => s.id === initialSector))
+              : undefined) ??
+            rows.find((p) => (p.sectors?.length ?? 0) > 0) ??
+            rows[0];
+          this.selectedPlantationId.set(matchingPlantation.id);
+          const matchingSectors = matchingPlantation.sectors ?? [];
+          const sectorToSelect =
+            (initialSector > 0 && matchingSectors.some((s) => s.id === initialSector)
+              ? initialSector
+              : matchingSectors[0]?.id) ?? 0;
+          if (sectorToSelect > 0) {
+            this.form.controls.sectorId.setValue(sectorToSelect);
+          }
+        });
+    }
+
     this.form.controls.scope.valueChanges.subscribe((scope) => {
       if (scope === 'general') {
         this.form.controls.sectorId.clearValidators();
@@ -70,6 +115,13 @@ export class RecommendationFormComponent implements OnInit {
       }
       this.form.controls.sectorId.updateValueAndValidity();
     });
+  }
+
+  onPlantationChange(plantationId: number): void {
+    const id = Number(plantationId) || 0;
+    this.selectedPlantationId.set(id);
+    const firstSector = this.sectors()[0];
+    this.form.controls.sectorId.setValue(firstSector?.id ?? 0);
   }
 
   save(): void {

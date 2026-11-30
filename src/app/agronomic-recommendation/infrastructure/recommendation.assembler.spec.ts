@@ -81,4 +81,23 @@ describe('recommendation.assembler', () => {
     expect(content).toContain('Acción recomendada: Ajustar caudal');
     expect(content).toContain('Prioridad: high');
   });
+
+  it('does not render Sector #0 when sectorId is 0 or omitted', () => {
+    const rec = recommendationFromBackend(
+      {
+        id: 3,
+        content: 'Riego suplementario',
+        type: 'SectorSpecific',
+        status: 'Published',
+        createdAt: '2026-11-30T10:00:00Z',
+        approvedAt: null,
+        publishedAt: null,
+      },
+      { sectorId: 0, agronomistId: 3 },
+    );
+
+    expect(rec.sectorId).toBeNull();
+    expect(rec.scopeLabel).not.toBe('Sector #0');
+    expect(rec.scopeLabel).toBe('SectorSpecific');
+  });
 });

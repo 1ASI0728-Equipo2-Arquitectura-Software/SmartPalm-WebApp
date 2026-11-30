@@ -86,7 +86,8 @@ export function recommendationFromBackend(
   const parsed = parseContent(content);
   const type = dto.type || 'SectorSpecific';
   const isGeneral = type.toLowerCase() === 'general';
-  const sectorId = isGeneral ? null : (opts.sectorId ?? null);
+  const validSectorId = opts.sectorId != null && opts.sectorId > 0 ? opts.sectorId : null;
+  const sectorId = isGeneral ? null : validSectorId;
   // Language-neutral technical labels (UI adds i18n type badges separately).
   const scopeLabel = isGeneral
     ? 'General'
